@@ -118,16 +118,28 @@ let preview = null;
 $("photo").addEventListener("change", async (ev) => {
   const file = ev.target.files && ev.target.files[0];
   if (!file) return;
-  try {
-    preview = await compress(file);
-    const t = $("thumb");
-    t.src = "data:image/jpeg;base64," + preview.b64;
-    t.style.display = "block";
-    $("err").textContent = "";
-  } catch (e) {
-    preview = null;
-    $("err").textContent = e.message;
+  // A freshly picked file can be unreadable for a moment on some browsers and
+  // in automation, so try a few times before telling the buyer it failed.
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      preview = await compress(file);
+      lastError = null;
+      break;
+    } catch (e) {
+      preview = null;
+      lastError = e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
+  if (!preview) {
+    $("err").textContent = lastError ? lastError.message : "مش عارفين نقرا الصورة دي. جرّب صورة تانية.";
+    return;
+  }
+  const t = $("thumb");
+  t.src = "data:image/jpeg;base64," + preview.b64;
+  t.style.display = "block";
+  $("err").textContent = "";
 });
 
 $("f").addEventListener("submit", async (ev) => {
