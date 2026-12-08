@@ -107,6 +107,12 @@
   .opck-done p{margin:0 0 .35rem;font-size:.82rem;color:hsl(var(--muted-foreground));line-height:1.7}
   .opck-no{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;
     color:hsl(var(--foreground));font-size:.9rem}
+  .opck-copywrap{display:flex;align-items:center;justify-content:center;gap:.5rem;margin:.65rem 0 .1rem}
+  .opck-copy{font-family:Cairo,ui-sans-serif,system-ui,sans-serif;font-size:.85rem;font-weight:800;
+    padding:.6rem 1.1rem;border-radius:.8rem;border:1px solid hsl(var(--accent));
+    background:hsl(var(--accent));color:hsl(var(--background));cursor:pointer}
+  .opck-copy.ok{background:hsl(var(--accent) / .14);color:hsl(var(--accent))}
+  .opck-hint{font-size:.74rem;color:hsl(var(--muted-foreground));margin:.5rem 0 0;line-height:1.75}
   .opck-recap{margin:.9rem 0 0;padding:.7rem .85rem;border:1px dashed hsl(var(--border));border-radius:.85rem;
     text-align:start;font-size:.78rem;color:hsl(var(--muted-foreground));line-height:1.8}
   .opck-recap b{color:hsl(var(--foreground))}
@@ -250,6 +256,10 @@
 
       try {
         const orderId = await sendOrder({ ...data, phone, lines, subtotal });
+        // The tracking document is a nice-to-have: if it fails, the order stands.
+        try {
+          await sendTracking(orderId);
+        } catch {}
         notifyOwner(orderId, { ...data, phone, lines, subtotal, photo: idPhoto });
         showDone(overlay, orderId, data, lines, subtotal);
         try {
@@ -357,6 +367,37 @@
     return orderId;
   }
 
+  // The buyer's tracking code is the last six characters of the order id, the
+  // same code the shop owner sees on the dashboard. The tracking document holds
+  // only the status and its times, so the code alone never exposes customer data.
+  async function sendTracking(orderId) {
+    const code = String(orderId).slice(-6).toUpperCase();
+    const body = {
+      writes: [
+        {
+          update: {
+            name:
+              "projects/" + FIREBASE.projectId + "/databases/(default)/documents/tracking/" + code,
+            fields: { status: fsString("new") },
+          },
+          updateTransforms: [
+            { fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" },
+            { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" },
+          ],
+          currentDocument: { exists: false },
+        },
+      ],
+    };
+    const res = await fetch(COMMIT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("tracking " + res.status);
+    await res.json();
+    return code;
+  }
+
   // The shop owner's Telegram message is sent by a server-side bridge; the page
   // only says "this order id just happened". Nothing about it shows to the buyer.
   function notifyOwner(orderId, order) {
@@ -415,6 +456,29 @@
     });
   }
 
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   function showDone(overlay, orderId, data, lines, subtotal) {
     const shortNo = orderId.slice(-6).toUpperCase();
     const recap =
@@ -427,9 +491,27 @@
       '<p>شكرًا يا ' + esc(data.name.split(" ")[0]) + "! طلبك وصلنا وهنكلمك على " +
       esc(data.phone) + " لتأكيد التفاصيل والشحن.</p>" +
       '<p>رقم طلبك: <span class="opck-no">#' + shortNo + "</span></p>" +
+      '<div class="opck-copywrap">' +
+      '<button type="button" class="opck-copy" data-copy="' + esc(shortNo) + '">انسخ كود الطلب</button>' +
+      "</div>" +
+      '<p class="opck-hint">احتفظ بالكود ده. اكتبه في قسم «مراجعة الطلب» في الصفحة الرئيسية عشان تعرف حالة طلبك.</p>' +
       '<div class="opck-recap">' + recap + "<br>" + esc(data.city) + " — " + esc(data.address) + "</div>" +
       '<div class="opck-actions" style="margin-top:1rem">' +
       '<button type="button" class="op-btn" data-opck-close>تمام</button></div></div></div>';
+
+    const copyBtn = overlay.querySelector("[data-copy]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const code = copyBtn.getAttribute("data-copy") || "";
+        const ok = await copyText(code);
+        copyBtn.textContent = ok ? "اتنسخ ✓" : "الكود: " + code;
+        copyBtn.classList.add("ok");
+        window.setTimeout(() => {
+          copyBtn.textContent = "انسخ كود الطلب";
+          copyBtn.classList.remove("ok");
+        }, 2200);
+      });
+    }
 
     const closeBtn = overlay.querySelector("[data-opck-close]");
     closeBtn.addEventListener("click", () => {
