@@ -215,6 +215,7 @@
         hour12: false,
         timeZone: TZ,
       });
+      const iso = (text) => "\u2066" + text + "\u2069";
       const stamp = (v) => {
         const d = toDate(v);
         if (!d) return "—";
@@ -223,9 +224,7 @@
           return p ? p.value : "";
         };
         const hour = get("hour") === "24" ? "00" : get("hour");
-        const text =
-          get("day") + "/" + get("month") + "/" + get("year") + " " + hour + ":" + get("minute");
-        return "\u2066" + text + "\u2069";
+        return get("day") + "/" + get("month") + "/" + get("year") + " " + hour + ":" + get("minute");
       };
 
       // The three states the shop owner picked, plus "new" for a fresh order.
@@ -633,10 +632,10 @@
           ["الموبايل", c.phone || "—"],
           ["المحافظة", c.city || "—"],
           ["العنوان", c.address || "—"],
-          ["وقت الشراء", stamp(d.createdAt) + " (القاهرة)"],
+          ["وقت الشراء", iso(stamp(d.createdAt) + " (القاهرة)")],
           [
             "آخر تحديث للحالة",
-            d.statusUpdatedAt ? stamp(d.statusUpdatedAt) + " (القاهرة)" : "لسه ماتحددتش",
+            d.statusUpdatedAt ? iso(stamp(d.statusUpdatedAt) + " (القاهرة)") : "لسه ماتحددتش",
           ],
           ["الإجمالي", money(d.total)],
         ];
@@ -701,7 +700,7 @@
         ctx.font = "400 26px Cairo, sans-serif";
         ctx.fillText("صورة البطاقة — " + (c.name || ""), W / 2, boxTop - 22);
         ctx.fillText(
-          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + stamp(new Date()),
+          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + iso(stamp(new Date())),
           W / 2,
           H - 90
         );
