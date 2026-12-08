@@ -89,10 +89,10 @@ const MAX_EDGE = 1600, QUALITY = 0.8, MAX_B64 = 4 * 1024 * 1024;
 function compress(file) {
   return new Promise((resolve, reject) => {
     if (!file || !/^image\//.test(file.type)) return reject(new Error("اختار صورة البطاقة."));
-    const url = URL.createObjectURL(file);
     const img = new Image();
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("مش عارفين نقرا الصورة دي. جرّب صورة تانية."));
     img.onload = () => {
-      URL.revokeObjectURL(url);
       const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
       const w = Math.max(1, Math.round(img.width * scale));
       const h = Math.max(1, Math.round(img.height * scale));
@@ -106,8 +106,9 @@ function compress(file) {
       if (!b64 || b64.length > MAX_B64) return reject(new Error("الصورة كبيرة. جرّب صورة تانية."));
       resolve({ mime: "image/jpeg", b64, w, h, kb: Math.round(b64.length * 3 / 4 / 1024) });
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("مش عارفين نقرا الصورة دي.")); };
-    img.src = url;
+    img.onerror = () => reject(new Error("مش عارفين نقرا الصورة دي. جرّب صورة تانية."));
+    reader.onload = () => { img.src = String(reader.result); };
+    reader.readAsDataURL(file);
   });
 }
 
