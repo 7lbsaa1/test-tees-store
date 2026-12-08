@@ -203,6 +203,32 @@
       };
       const codeOf = (id) => String(id).slice(-6).toUpperCase();
 
+      // Dates inside the RTL PDF page get reordered by bidi, so the PDF uses a
+      // fixed DD/MM/YYYY + time run wrapped in a left-to-right isolate (U+2066
+      // ... U+2069). That keeps the date readable in an Arabic document.
+      const stampParts = new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: TZ,
+      });
+      const stamp = (v) => {
+        const d = toDate(v);
+        if (!d) return "—";
+        const get = (type) => {
+          const p = stampParts.formatToParts(d).find((x) => x.type === type);
+          return p ? p.value : "";
+        };
+        const mer = String(get("dayPeriod")).toLowerCase() === "am" ? "ص" : "م";
+        const text =
+          get("day") + "/" + get("month") + "/" + get("year") + "، " +
+          get("hour") + ":" + get("minute") + " " + mer;
+        return "\u2066" + text + "\u2069";
+      };
+
       // The three states the shop owner picked, plus "new" for a fresh order.
       const STATUSES = [
         { key: "prepared", label: "تم التجهيز" },
@@ -608,10 +634,10 @@
           ["الموبايل", c.phone || "—"],
           ["المحافظة", c.city || "—"],
           ["العنوان", c.address || "—"],
-          ["وقت الشراء", when(d.createdAt) + " (القاهرة)"],
+          ["وقت الشراء", stamp(d.createdAt) + " (القاهرة)"],
           [
             "آخر تحديث للحالة",
-            d.statusUpdatedAt ? when(d.statusUpdatedAt) + " (القاهرة)" : "لسه ماتحددتش",
+            d.statusUpdatedAt ? stamp(d.statusUpdatedAt) + " (القاهرة)" : "لسه ماتحددتش",
           ],
           ["الإجمالي", money(d.total)],
         ];
@@ -676,7 +702,7 @@
         ctx.font = "400 26px Cairo, sans-serif";
         ctx.fillText("صورة البطاقة — " + (c.name || ""), W / 2, boxTop - 22);
         ctx.fillText(
-          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + fmtDate.format(new Date()),
+          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + stamp(new Date()),
           W / 2,
           H - 90
         );
