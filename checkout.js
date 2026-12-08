@@ -7,7 +7,7 @@
     projectId: "test-tees-store",
   };
   const CART_KEY = "overprint-cart-v1";
-  const BRIDGE_URL = "https://script.google.com/macros/s/AKfycbzK5UkZIObjXdV2LSdhkwlL9yUR4SnlbwMlMshovh-NH8lSQ1AyMq94SO9GMb54HOY00A/exec";
+  const BRIDGE_URL = "https://script.google.com/macros/s/AKfycbwbqcm3KsHSIXtTr5RGn5nTdm6heaFU7kD04y5a2AQso1ykHREqlO7LvFcrunWH5V7AVg/exec";
   const ORDERS_URL =
     "https://firestore.googleapis.com/v1/projects/" +
     FIREBASE.projectId +
@@ -171,6 +171,10 @@
       '<textarea id="opck-address" name="address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea></div>' +
       '<div class="opck-field"><label for="opck-notes">ملاحظات (اختياري)</label>' +
       '<input id="opck-notes" name="notes" type="text" placeholder="أي حاجة تحب تقولها"></div>' +
+      '<div class="opck-field"><label for="opck-id">صورة البطاقة (مطلوبة)</label>' +
+      '<input id="opck-id" name="idphoto" type="file" accept="image/*" capture="environment">' +
+      '<p class="opck-hint">بتتصغّر على موبايلك قبل الإرسال. مش بتتخزن في أي مكان غير تليجرام صاحب المتجر.</p>' +
+      '<img data-opck-thumb alt="" style="display:none;max-width:120px;border-radius:8px;margin-top:8px"></div>' +
       '<p class="opck-err" data-opck-err></p>' +
       '<div class="opck-actions"><button type="submit" class="op-btn">تأكيد الطلب</button></div>' +
       "</form></div>";
@@ -185,6 +189,37 @@
     const form = overlay.querySelector("form");
     const errBox = overlay.querySelector("[data-opck-err]");
     const submitBtn = form.querySelector('button[type="submit"]');
+
+    let idPhoto = null;
+    const idInput = overlay.querySelector("#opck-id");
+    const idThumb = overlay.querySelector("[data-opck-thumb]");
+    if (idInput) {
+      idInput.addEventListener("change", async () => {
+        const file = idInput.files && idInput.files[0];
+        if (!file) return;
+        let lastError = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            idPhoto = await compressIdPhoto(file);
+            lastError = null;
+            break;
+          } catch (e) {
+            idPhoto = null;
+            lastError = e;
+            await new Promise((r) => setTimeout(r, 250));
+          }
+        }
+        if (!idPhoto) {
+          errBox.textContent = lastError ? lastError.message : "مش عارفين نقرا الصورة دي. جرّب صورة تانية.";
+          return;
+        }
+        errBox.textContent = "";
+        if (idThumb) {
+          idThumb.src = "data:image/jpeg;base64," + idPhoto.b64;
+          idThumb.style.display = "block";
+        }
+      });
+    }
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -204,6 +239,7 @@
       if (!phone) return (errBox.textContent = "رقم الموبايل مش صح — اكتبه 11 رقم زي 01012345678.");
       if (!data.city) return (errBox.textContent = "اختار المحافظة.");
       if (data.address.length < 10) return (errBox.textContent = "اكتب العنوان بالتفصيل أكتر (الشارع والعمارة).");
+      if (!idPhoto) return (errBox.textContent = "لازم تضيف صورة البطاقة.");
 
       submitBtn.disabled = true;
       const original = submitBtn.textContent;
@@ -211,7 +247,7 @@
 
       try {
         const orderId = await sendOrder({ ...data, phone, lines, subtotal });
-        notifyOwner(orderId, { ...data, phone, lines, subtotal });
+        notifyOwner(orderId, { ...data, phone, lines, subtotal, photo: idPhoto });
         showDone(overlay, orderId, data, lines, subtotal);
         try {
           window.localStorage.removeItem(CART_KEY);
@@ -317,9 +353,44 @@
           notes: order.notes || "",
           items: order.lines.map((l) => ({ name: l.name, size: l.size, qty: l.qty, price: l.price })),
           total: order.subtotal,
+          photo: order.photo ? { mime: order.photo.mime, b64: order.photo.b64 } : undefined,
         }),
       }).catch(() => {});
     } catch {}
+  }
+
+  // Compress the ID photo in the browser before it leaves the phone: long edge
+  // 1600 px, JPEG 0.8, which is roughly 250 to 400 KB for a phone photo.
+  function compressIdPhoto(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) {
+        return reject(new Error("اختار صورة البطاقة."));
+      }
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("مش عارفين نقرا الصورة دي. جرّب صورة تانية."));
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let b64 = canvas.toDataURL("image/jpeg", 0.8).split(",")[1] || "";
+        if (b64.length > 4 * 1024 * 1024) b64 = canvas.toDataURL("image/jpeg", 0.6).split(",")[1] || "";
+        if (!b64 || b64.length > 4 * 1024 * 1024) {
+          return reject(new Error("الصورة كبيرة. جرّب صورة تانية."));
+        }
+        resolve({ mime: "image/jpeg", b64: b64, width: w, height: h });
+      };
+      img.onerror = () => reject(new Error("مش عارفين نقرا الصورة دي. جرّب صورة تانية."));
+      reader.onload = () => { img.src = String(reader.result); };
+      reader.readAsDataURL(file);
+    });
   }
 
   function showDone(overlay, orderId, data, lines, subtotal) {
