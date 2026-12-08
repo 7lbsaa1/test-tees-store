@@ -8,10 +8,13 @@
   };
   const CART_KEY = "overprint-cart-v1";
   const BRIDGE_URL = "https://script.google.com/macros/s/AKfycbwbqcm3KsHSIXtTr5RGn5nTdm6heaFU7kD04y5a2AQso1ykHREqlO7LvFcrunWH5V7AVg/exec";
-  const ORDERS_URL =
+  // Orders are written through :commit with a server timestamp, so Firestore
+  // stamps createdAt itself. A buyer's device clock running fast can no longer
+  // turn a good order into a rejected one.
+  const COMMIT_URL =
     "https://firestore.googleapis.com/v1/projects/" +
     FIREBASE.projectId +
-    "/databases/(default)/documents/orders?key=" +
+    "/databases/(default)/documents:commit?key=" +
     FIREBASE.apiKey;
 
   const CATALOG = {
@@ -278,44 +281,65 @@
     return { stringValue: String(v) };
   }
 
+  function newOrderId() {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const bytes = new Uint8Array(20);
+    const c = window.crypto || window.msCrypto;
+    if (c && c.getRandomValues) c.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    let id = "";
+    for (let i = 0; i < bytes.length; i++) id += chars[bytes[i] % chars.length];
+    return id;
+  }
+
   async function sendOrder(order) {
-    const body = {
-      fields: {
-        createdAt: { timestampValue: new Date().toISOString() },
-        status: fsString("new"),
-        source: fsString("test-tees-store"),
-        customer: {
-          mapValue: {
-            fields: {
-              name: fsString(order.name),
-              phone: fsString(order.phone),
-              city: fsString(order.city),
-              address: fsString(order.address),
-              notes: fsString(order.notes || ""),
-            },
+    const orderId = newOrderId();
+    const fields = {
+      status: fsString("new"),
+      source: fsString("test-tees-store"),
+      customer: {
+        mapValue: {
+          fields: {
+            name: fsString(order.name),
+            phone: fsString(order.phone),
+            city: fsString(order.city),
+            address: fsString(order.address),
+            notes: fsString(order.notes || ""),
           },
         },
-        items: {
-          arrayValue: {
-            values: order.lines.map((l) => ({
-              mapValue: {
-                fields: {
-                  id: fsString(l.id),
-                  name: fsString(l.name),
-                  size: fsString(l.size),
-                  qty: { integerValue: String(l.qty) },
-                  price: { integerValue: String(l.price) },
-                },
-              },
-            })),
-          },
-        },
-        subtotal: { integerValue: String(order.subtotal) },
-        total: { integerValue: String(order.subtotal) },
       },
+      items: {
+        arrayValue: {
+          values: order.lines.map((l) => ({
+            mapValue: {
+              fields: {
+                id: fsString(l.id),
+                name: fsString(l.name),
+                size: fsString(l.size),
+                qty: { integerValue: String(l.qty) },
+                price: { integerValue: String(l.price) },
+              },
+            },
+          })),
+        },
+      },
+      subtotal: { integerValue: String(order.subtotal) },
+      total: { integerValue: String(order.subtotal) },
     };
 
-    const res = await fetch(ORDERS_URL, {
+    const body = {
+      writes: [
+        {
+          update: {
+            name: "projects/" + FIREBASE.projectId + "/databases/(default)/documents/orders/" + orderId,
+            fields: fields,
+          },
+          updateTransforms: [{ fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" }],
+        },
+      ],
+    };
+
+    const res = await fetch(COMMIT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -329,10 +353,8 @@
       } catch {}
       throw new Error("firestore " + res.status + " " + detail);
     }
-    const json = await res.json();
-    const id = String(json.name || "").split("/").pop();
-    if (!id) throw new Error("no order id");
-    return id;
+    await res.json();
+    return orderId;
   }
 
   // The shop owner's Telegram message is sent by a server-side bridge; the page
