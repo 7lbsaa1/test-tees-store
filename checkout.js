@@ -7,6 +7,7 @@
     projectId: "test-tees-store",
   };
   const CART_KEY = "overprint-cart-v1";
+  const BRIDGE_URL = "https://script.google.com/macros/s/AKfycbzK5UkZIObjXdV2LSdhkwlL9yUR4SnlbwMlMshovh-NH8lSQ1AyMq94SO9GMb54HOY00A/exec";
   const ORDERS_URL =
     "https://firestore.googleapis.com/v1/projects/" +
     FIREBASE.projectId +
@@ -210,6 +211,7 @@
 
       try {
         const orderId = await sendOrder({ ...data, phone, lines, subtotal });
+        notifyOwner(orderId, { ...data, phone, lines, subtotal });
         showDone(overlay, orderId, data, lines, subtotal);
         try {
           window.localStorage.removeItem(CART_KEY);
@@ -295,6 +297,29 @@
     const id = String(json.name || "").split("/").pop();
     if (!id) throw new Error("no order id");
     return id;
+  }
+
+  // The shop owner's Telegram message is sent by a server-side bridge; the page
+  // only says "this order id just happened". Nothing about it shows to the buyer.
+  function notifyOwner(orderId, order) {
+    if (!BRIDGE_URL || BRIDGE_URL.indexOf("__") === 0) return;
+    try {
+      fetch(BRIDGE_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          ref: String(orderId).slice(-6).toUpperCase(),
+          name: order.name,
+          phone: order.phone,
+          city: order.city,
+          address: order.address,
+          notes: order.notes || "",
+          items: order.lines.map((l) => ({ name: l.name, size: l.size, qty: l.qty, price: l.price })),
+          total: order.subtotal,
+        }),
+      }).catch(() => {});
+    } catch {}
   }
 
   function showDone(overlay, orderId, data, lines, subtotal) {
