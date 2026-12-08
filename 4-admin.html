@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>لوحة الطلبات — OVERPRINT</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f7f4ee" />
+    <link rel="icon" href="/test-tees-store/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Cairo:wght@300;400;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #f7f4ee;
+        --card: #fffdf9;
+        --ink: #1a1714;
+        --muted: #6b6257;
+        --line: #e2dbcf;
+        --accent: #1a1714;
+        --ok: #1f7a4d;
+        --okbg: #e7f4ec;
+        --new: #9a6b16;
+        --newbg: #fbf1dc;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Cairo, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      .wrap { max-width: 60rem; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+      header.top {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; flex-wrap: wrap; padding: .5rem 0 1.25rem;
+      }
+      .brand { display: flex; flex-direction: column; line-height: 1.1; }
+      .brand b { font-family: Anton, Cairo, sans-serif; font-size: 1.6rem; letter-spacing: .06em; }
+      .brand span { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+      .who { font-size: .78rem; color: var(--muted); text-align: left; }
+      button {
+        font-family: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+        border-radius: .7rem; border: 1px solid var(--line); background: var(--card);
+        color: var(--ink); padding: .55rem .9rem;
+      }
+      button:active { transform: translateY(1px); }
+      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      button:disabled { opacity: .5; cursor: default; }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: 1rem;
+        padding: 1rem; margin-bottom: .9rem;
+      }
+      .gate { max-width: 26rem; margin: 12vh auto 0; text-align: center; }
+      .gate h1 { font-size: 1.25rem; margin: .2rem 0 .5rem; }
+      .gate p { color: var(--muted); font-size: .88rem; margin: 0 0 1.2rem; line-height: 1.7; }
+      .stats { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      .stat {
+        flex: 1 1 8rem; background: var(--card); border: 1px solid var(--line);
+        border-radius: .9rem; padding: .7rem .85rem;
+      }
+      .stat i { display: block; font-style: normal; font-size: .74rem; color: var(--muted); }
+      .stat b { font-size: 1.5rem; font-weight: 800; }
+      .ord-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+      .code { font-family: Anton, Cairo, sans-serif; font-size: 1.15rem; letter-spacing: .08em; }
+      .chip { font-size: .74rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px; }
+      .chip.new { background: var(--newbg); color: var(--new); }
+      .chip.ok { background: var(--okbg); color: var(--ok); }
+      .rows { margin: .7rem 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .9rem; }
+      @media (max-width: 34rem) { .rows { grid-template-columns: 1fr; } }
+      .row { font-size: .85rem; line-height: 1.6; }
+      .row i { font-style: normal; color: var(--muted); }
+      .row b { font-weight: 700; }
+      .items { margin-top: .6rem; font-size: .84rem; color: var(--muted); line-height: 1.7; }
+      .items b { color: var(--ink); }
+      .acts { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
+      .acts button { flex: 0 0 auto; }
+      .note { font-size: .76rem; color: var(--muted); line-height: 1.7; margin-top: .2rem; }
+      .msg { font-size: .85rem; padding: .6rem .8rem; border-radius: .7rem; margin-bottom: .8rem; }
+      .msg.err { background: #fdecea; color: #8d2b20; }
+      .msg.ok { background: var(--okbg); color: var(--ok); }
+      .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; font-size: .9rem; }
+      .spin { display: inline-block; width: .9rem; height: .9rem; border: 2px solid var(--line);
+        border-top-color: var(--ink); border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -2px; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+      .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .9rem; }
+      .bar .grow { flex: 1 1 auto; font-size: .8rem; color: var(--muted); }
+      #pdfLink { display: none; margin-top: .5rem; font-size: .85rem; }
+      #pdfLink a { color: var(--ink); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">
+          <b>OVERPRINT</b>
+          <span>لوحة الطلبات</span>
+        </div>
+        <div class="who" id="who"></div>
+      </header>
+
+      <section id="gate" class="card gate">
+        <h1>لوحة الطلبات</h1>
+        <p>الصفحة دي لصاحب المتجر بس. سجّل دخول بحساب جوجل المسموح عشان تشوف الطلبات.</p>
+        <button class="primary" id="signIn">تسجيل الدخول بجوجل</button>
+        <div id="gateMsg" style="margin-top: 1rem"></div>
+      </section>
+
+      <section id="panel" hidden>
+        <div id="panelMsg"></div>
+        <div class="stats" id="stats"></div>
+        <div class="bar">
+          <span class="grow" id="barInfo"></span>
+          <button id="refresh">تحديث</button>
+          <button id="signOut">خروج</button>
+        </div>
+        <div id="list"></div>
+        <p class="note">
+          صورة البطاقة بتتقرا من جهازك وقت عمل الـPDF بس، وبتتحط في الملف مباشرة. مش بتترفع على أي سيرفر ومش بتتحفظ في قاعدة البيانات.
+        </p>
+        <div id="pdfLink"><a id="pdfOpen" target="_blank" rel="noopener">افتح ملف الـPDF</a></div>
+      </section>
+    </div>
+
+    <input id="photoPicker" type="file" accept="image/*" hidden />
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        signInWithPopup,
+        signInWithRedirect,
+        getRedirectResult,
+        onAuthStateChanged,
+        setPersistence,
+        browserLocalPersistence,
+        signOut,
+      } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+      import {
+        getFirestore,
+        collection,
+        getDocs,
+        doc,
+        updateDoc,
+        serverTimestamp,
+      } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+      const FIREBASE = {
+        apiKey: "AIzaSyDnbUGd0uMQ-INDz6wG8sUL2WJS109mSF0",
+        authDomain: "test-tees-store.firebaseapp.com",
+        projectId: "test-tees-store",
+      };
+
+      // Only this account may read orders. The real gate is in the Firestore
+      // rules; this check just avoids showing an empty panel to anyone else.
+      const OWNER_EMAIL = "3moryashraf90@gmail.com";
+      const SHOP_NAME = "OVERPRINT";
+      const SHOP_SUB = "تيشيرتات ستريت وير";
+      const TZ = "Africa/Cairo";
+
+      const app = initializeApp(FIREBASE);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      const $ = (id) => document.getElementById(id);
+      const gate = $("gate");
+      const panel = $("panel");
+      const listEl = $("list");
+      const statsEl = $("stats");
+      const picker = $("photoPicker");
+
+      const fmtDate = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: TZ,
+      });
+      const fmtShort = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: TZ,
+      });
+
+      const money = (n) => (Number(n) || 0).toLocaleString("en-US") + " ج.م";
+      const esc = (s) =>
+        String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const toDate = (v) => (v && typeof v.toDate === "function" ? v.toDate() : v instanceof Date ? v : null);
+      const when = (v) => {
+        const d = toDate(v);
+        return d ? fmtDate.format(d) : "—";
+      };
+      const codeOf = (id) => String(id).slice(-6).toUpperCase();
+
+      let orders = [];
+      let busy = false;
+      let pendingOrderId = null;
+      let lastPdfUrl = null;
+
+      function panelMsg(text, kind) {
+        $("panelMsg").innerHTML = text ? '<div class="msg ' + (kind || "ok") + '">' + esc(text) + "</div>" : "";
+      }
+      function gateMsg(text, kind) {
+        $("gateMsg").innerHTML = text ? '<div class="msg ' + (kind || "err") + '">' + esc(text) + "</div>" : "";
+      }
+
+      // ---------- auth ----------
+
+      setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+      $("signIn").addEventListener("click", async () => {
+        gateMsg("");
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (err) {
+          const code = (err && err.code) || "";
+          if (
+            code.includes("popup-blocked") ||
+            code.includes("popup-closed-by-user") ||
+            code.includes("operation-not-supported") ||
+            code.includes("cancelled-popup-request")
+          ) {
+            try {
+              await signInWithRedirect(auth, provider);
+              return;
+            } catch (e2) {
+              gateMsg("مش عارفين نفتح تسجيل الدخول. جرّب تاني. (" + ((e2 && e2.code) || "error") + ")");
+              return;
+            }
+          }
+          gateMsg("تسجيل الدخول فشل: " + (code || (err && err.message) || "خطأ غير معروف"));
+        }
+      });
+
+      getRedirectResult(auth).catch(() => {});
+
+      $("signOut").addEventListener("click", () => signOut(auth).catch(() => {}));
+
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+          panel.hidden = true;
+          gate.hidden = false;
+          $("who").textContent = "";
+          return;
+        }
+        const email = (user.email || "").toLowerCase();
+        if (email !== OWNER_EMAIL) {
+          gate.hidden = false;
+          panel.hidden = true;
+          $("who").textContent = email;
+          gateMsg("الحساب " + email + " مش مسموح له بالصفحة دي. سجّل خروج وجرّب الحساب الصح.", "err");
+          return;
+        }
+        gate.hidden = true;
+        panel.hidden = false;
+        $("who").textContent = email;
+        gateMsg("");
+        await loadOrders();
+      });
+
+      // ---------- orders ----------
+
+      async function loadOrders() {
+        listEl.innerHTML = '<div class="empty"><span class="spin"></span> بنحمّل الطلبات…</div>';
+        statsEl.innerHTML = "";
+        try {
+          const snap = await getDocs(collection(db, "orders"));
+          orders = snap.docs
+            .map((d) => ({ id: d.id, data: d.data() || {} }))
+            .sort((a, b) => {
+              const ta = toDate(a.data.createdAt);
+              const tb = toDate(b.data.createdAt);
+              return (tb ? tb.getTime() : 0) - (ta ? ta.getTime() : 0);
+            });
+          render();
+        } catch (err) {
+          const code = (err && err.code) || "";
+          listEl.innerHTML = "";
+          panelMsg(
+            "مش قادرين نقرا الطلبات" + (code ? " (" + code + ")" : "") + ". " +
+              (code.includes("permission-denied") ? "الحساب ده مش مسموح له في قواعد قاعدة البيانات." : String((err && err.message) || "")),
+            "err"
+          );
+        }
+      }
+
+      function render() {
+        const total = orders.length;
+        const done = orders.filter((o) => o.data.status === "delivered").length;
+        statsEl.innerHTML =
+          '<div class="stat"><i>كل الطلبات</i><b>' + total + "</b></div>" +
+          '<div class="stat"><i>اتسلّمت</i><b>' + done + "</b></div>" +
+          '<div class="stat"><i>لسه</i><b>' + (total - done) + "</b></div>";
+
+        $("barInfo").textContent = total
+          ? "آخر تحديث " + fmtShort.format(new Date())
+          : "";
+
+        if (!total) {
+          listEl.innerHTML = '<div class="card empty">مفيش طلبات لسه.</div>';
+          return;
+        }
+
+        listEl.innerHTML = orders.map(cardHtml).join("");
+
+        listEl.querySelectorAll("button[data-deliver]").forEach((b) => {
+          b.addEventListener("click", () => markDelivered(b.getAttribute("data-deliver"), b));
+        });
+        listEl.querySelectorAll("button[data-pdf]").forEach((b) => {
+          b.addEventListener("click", () => startPdf(b.getAttribute("data-pdf")));
+        });
+      }
+
+      function cardHtml(o) {
+        const d = o.data;
+        const c = d.customer || {};
+        const items = Array.isArray(d.items) ? d.items : [];
+        const delivered = d.status === "delivered";
+        const itemsTxt = items
+          .map((it) => esc(it.name) + " — " + esc(it.size) + " × " + esc(it.qty))
+          .join("<br />");
+        return (
+          '<article class="card" data-order="' + esc(o.id) + '">' +
+          '<div class="ord-head">' +
+          '<span class="code">#' + esc(codeOf(o.id)) + "</span>" +
+          '<span class="chip ' + (delivered ? "ok" : "new") + '">' + (delivered ? "اتسلّم" : "جديد") + "</span>" +
+          "</div>" +
+          '<div class="rows">' +
+          '<div class="row"><i>الاسم: </i><b>' + esc(c.name || "—") + "</b></div>" +
+          '<div class="row"><i>الموبايل: </i><b dir="ltr">' + esc(c.phone || "—") + "</b></div>" +
+          '<div class="row"><i>المحافظة: </i><b>' + esc(c.city || "—") + "</b></div>" +
+          '<div class="row"><i>الإجمالي: </i><b>' + money(d.total) + "</b></div>" +
+          '<div class="row"><i>العنوان: </i><b>' + esc(c.address || "—") + "</b></div>" +
+          '<div class="row"><i>وقت الشراء: </i><b>' + esc(when(d.createdAt)) + "</b></div>" +
+          (delivered
+            ? '<div class="row"><i>وقت التسليم: </i><b>' + esc(when(d.deliveredAt)) + "</b></div>"
+            : "") +
+          (c.notes ? '<div class="row"><i>ملاحظات: </i><b>' + esc(c.notes) + "</b></div>" : "") +
+          "</div>" +
+          (itemsTxt ? '<div class="items">' + itemsTxt + "</div>" : "") +
+          '<div class="acts">' +
+          (delivered
+            ? ""
+            : '<button class="primary" data-deliver="' + esc(o.id) + '">علّم إنه اتسلّم</button>') +
+          '<button data-pdf="' + esc(o.id) + '">PDF</button>' +
+          "</div>" +
+          "</article>"
+        );
+      }
+
+      async function markDelivered(id, btn) {
+        if (busy) return;
+        busy = true;
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "بنحفظ…";
+        try {
+          await updateDoc(doc(db, "orders", id), {
+            status: "delivered",
+            deliveredAt: serverTimestamp(),
+          });
+          await loadOrders();
+          panelMsg("تم تسجيل تسليم الطلب #" + codeOf(id) + ".", "ok");
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = old;
+          panelMsg("مش عارفين نسجّل التسليم: " + ((err && err.code) || (err && err.message) || "خطأ"), "err");
+        } finally {
+          busy = false;
+        }
+      }
+
+      // ---------- PDF ----------
+
+      function startPdf(id) {
+        pendingOrderId = id;
+        picker.value = "";
+        picker.click();
+      }
+
+      picker.addEventListener("change", async () => {
+        const file = picker.files && picker.files[0];
+        const id = pendingOrderId;
+        if (!file || !id) return;
+        const o = orders.find((x) => x.id === id);
+        if (!o) return;
+        panelMsg("بنجهّز الـPDF…", "ok");
+        try {
+          const img = await readImage(file);
+          const blob = await makeOrderPdf(o, img);
+          deliverPdf(blob, "order-" + codeOf(id) + ".pdf");
+          panelMsg("الـPDF جاهز: order-" + codeOf(id) + ".pdf", "ok");
+        } catch (err) {
+          panelMsg("مش عارفين نعمل الـPDF: " + ((err && err.message) || "خطأ"), "err");
+        } finally {
+          picker.value = "";
+          pendingOrderId = null;
+        }
+      });
+
+      function readImage(file) {
+        return new Promise((resolve, reject) => {
+          if (!file.type || !/^image\//.test(file.type)) {
+            return reject(new Error("اختار صورة من الجهاز."));
+          }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("مش قادرين نقرا الصورة."));
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error("الصورة دي مش مقروءة. جرّب صورة تانية."));
+            img.src = String(reader.result);
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function deliverPdf(blob, name) {
+        if (lastPdfUrl) URL.revokeObjectURL(lastPdfUrl);
+        lastPdfUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = lastPdfUrl;
+        a.download = name;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const link = $("pdfOpen");
+        link.href = lastPdfUrl;
+        link.setAttribute("download", name);
+        $("pdfLink").style.display = "block";
+      }
+
+      function fitFont(text, maxWidth, start, min, family) {
+        let size = start;
+        while (size > min) {
+          const f = "700 " + size + "px " + family;
+          const c = fitFont.ctx;
+          c.font = f;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 2;
+        }
+        return size;
+      }
+
+      async function makeOrderPdf(order, img) {
+        const W = 1240;
+        const H = 1754;
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        fitFont.ctx = ctx;
+
+        try {
+          await Promise.all([
+            document.fonts.load("700 64px Anton"),
+            document.fonts.load("700 34px Cairo"),
+            document.fonts.load("400 30px Cairo"),
+          ]);
+        } catch {}
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+        ctx.direction = "rtl";
+        ctx.textBaseline = "alphabetic";
+        const M = 90;
+
+        // header
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#1a1714";
+        ctx.font = "700 86px Anton, Cairo, sans-serif";
+        ctx.fillText(SHOP_NAME, W / 2, 140);
+        ctx.fillStyle = "#6b6257";
+        ctx.font = "400 30px Cairo, sans-serif";
+        ctx.fillText(SHOP_SUB, W / 2, 190);
+        ctx.strokeStyle = "#e2dbcf";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(M, 225);
+        ctx.lineTo(W - M, 225);
+        ctx.stroke();
+
+        const d = order.data || {};
+        const c = d.customer || {};
+        const delivered = d.status === "delivered";
+
+        // order code + status
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#1a1714";
+        ctx.font = "700 54px Anton, Cairo, sans-serif";
+        ctx.fillText("#" + codeOf(order.id), W - M, 320);
+        ctx.textAlign = "left";
+        ctx.font = "700 28px Cairo, sans-serif";
+        ctx.fillStyle = delivered ? "#1f7a4d" : "#9a6b16";
+        ctx.fillText(delivered ? "تم التسليم" : "لم يتم التسليم بعد", M, 316);
+
+        // fields
+        let y = 410;
+        const rows = [
+          ["الاسم", c.name || "—"],
+          ["الموبايل", c.phone || "—"],
+          ["المحافظة", c.city || "—"],
+          ["العنوان", c.address || "—"],
+          ["وقت الشراء", when(d.createdAt) + " (القاهرة)"],
+          ["وقت التسليم", delivered ? when(d.deliveredAt) + " (القاهرة)" : "لم يتم التسليم بعد"],
+          ["الإجمالي", money(d.total)],
+        ];
+        for (const [label, value] of rows) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#6b6257";
+          ctx.font = "400 30px Cairo, sans-serif";
+          ctx.fillText(label, W - M, y);
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#1a1714";
+          const isLong = String(value).length > 40;
+          const size = isLong ? 28 : 34;
+          ctx.font = "700 " + size + "px Cairo, sans-serif";
+          const lines = wrapLines(ctx, String(value), W - 2 * M - 220);
+          for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], M, y + i * (size + 8));
+          }
+          y += Math.max(1, lines.length) * (size + 8) + 22;
+        }
+
+        // items
+        const items = Array.isArray(d.items) ? d.items : [];
+        if (items.length) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#6b6257";
+          ctx.font = "400 30px Cairo, sans-serif";
+          ctx.fillText("القطع", W - M, y);
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#1a1714";
+          ctx.font = "700 30px Cairo, sans-serif";
+          const txt = items.map((it) => it.name + " — " + it.size + " × " + it.qty).join("  |  ");
+          const lines = wrapLines(ctx, txt, W - 2 * M - 220);
+          for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], M, y + i * 40);
+          y += lines.length * 40 + 24;
+        }
+
+        // photo
+        const boxTop = Math.max(y + 10, 940);
+        const boxH = H - boxTop - 190;
+        const boxW = W - 2 * M;
+        ctx.strokeStyle = "#d8cfc0";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        roundRect(ctx, M, boxTop, boxW, boxH, 18);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const pad = 22;
+        const availW = boxW - pad * 2;
+        const availH = boxH - pad * 2;
+        const scale = Math.min(availW / img.width, availH / img.height);
+        const dw = Math.round(img.width * scale);
+        const dh = Math.round(img.height * scale);
+        const dx = M + pad + Math.round((availW - dw) / 2);
+        const dy = boxTop + pad + Math.round((availH - dh) / 2);
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        // footer
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#6b6257";
+        ctx.font = "400 26px Cairo, sans-serif";
+        ctx.fillText("صورة البطاقة — " + (c.name || ""), W / 2, boxTop - 22);
+        ctx.fillText(
+          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + fmtDate.format(new Date()),
+          W / 2,
+          H - 90
+        );
+
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+        if (!blob) throw new Error("مش قادرين نجهّز الصفحة.");
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        return jpegPdf(bytes, W, H);
+      }
+
+      function wrapLines(ctx, text, maxWidth) {
+        const words = String(text).split(/\s+/);
+        const lines = [];
+        let line = "";
+        for (const w of words) {
+          const test = line ? line + " " + w : w;
+          if (ctx.measureText(test).width > maxWidth && line) {
+            lines.push(line);
+            line = w;
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        return lines.length ? lines : ["—"];
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      // Wrap one full-page JPEG into a one-page A4 PDF. No library needed: the
+      // JPEG is embedded as a DCTDecode image, which every PDF reader handles.
+      function jpegPdf(jpeg, iw, ih) {
+        const enc = new TextEncoder();
+        const parts = [];
+        let size = 0;
+        const add = (x) => {
+          const b = typeof x === "string" ? enc.encode(x) : x;
+          parts.push(b);
+          size += b.length;
+        };
+        const PAGE_W = 595.28;
+        const PAGE_H = 841.89;
+        const off = {};
+
+        add("%PDF-1.4\n");
+        off[1] = size;
+        add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        off[2] = size;
+        add("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        off[3] = size;
+        add(
+          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+            PAGE_W +
+            " " +
+            PAGE_H +
+            "] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
+        );
+        const content = "q\n" + PAGE_W + " 0 0 " + PAGE_H + " 0 0 cm\n/Im0 Do\nQ\n";
+        off[4] = size;
+        add("4 0 obj\n<< /Length " + content.length + " >>\nstream\n" + content + "endstream\nendobj\n");
+        off[5] = size;
+        add(
+          "5 0 obj\n<< /Type /XObject /Subtype /Image /Width " +
+            iw +
+            " /Height " +
+            ih +
+            " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " +
+            jpeg.length +
+            " >>\nstream\n"
+        );
+        add(jpeg);
+        add("\nendstream\nendobj\n");
+
+        const xref = size;
+        let table = "xref\n0 6\n0000000000 65535 f \n";
+        for (let i = 1; i <= 5; i++) table += String(off[i]).padStart(10, "0") + " 00000 n \n";
+        add(table);
+        add("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+
+        return new Blob(parts, { type: "application/pdf" });
+      }
+
+      $("refresh").addEventListener("click", () => {
+        panelMsg("");
+        loadOrders();
+      });
+    </script>
+  </body>
+</html>
