@@ -212,7 +212,7 @@
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-        hour12: true,
+        hour12: false,
         timeZone: TZ,
       });
       const stamp = (v) => {
@@ -222,10 +222,9 @@
           const p = stampParts.formatToParts(d).find((x) => x.type === type);
           return p ? p.value : "";
         };
-        const mer = String(get("dayPeriod")).toLowerCase() === "am" ? "ص" : "م";
+        const hour = get("hour") === "24" ? "00" : get("hour");
         const text =
-          get("day") + "/" + get("month") + "/" + get("year") + "، " +
-          get("hour") + ":" + get("minute") + " " + mer;
+          get("day") + "/" + get("month") + "/" + get("year") + " " + hour + ":" + get("minute");
         return "\u2066" + text + "\u2069";
       };
 
