@@ -1,21 +1,19 @@
-/* OVERPRINT — checkout حقيقي: الأوردر بيتحفظ في Firebase Firestore،
+/* OVERPRINT — checkout حقيقي: الأوردر بيتحفظ في Supabase،
    وصاحب المتجر بيوصله إشعار على تليجرام من السيرفر (مش من المتصفح). */
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZuaGxueGhtcXVmandwcWRla252Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5ODAxNDIsImV4cCI6MjExMjU1NjE0Mn0.GA7FvP1GX97sJ3dDrizu63Qt5VbQHE_mn7BFBpjhgmw";
+const PHOTO_BUCKET = "id-photos";
+
+// The anon key is public by design: the database only lets it add a new order.
+// It cannot read, change or delete anything.
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
 (() => {
-  const FIREBASE = {
-    apiKey: "AIzaSyDnbUGd0uMQ-INDz6wG8sUL2WJS109mSF0",
-    authDomain: "test-tees-store.firebaseapp.com",
-    projectId: "test-tees-store",
-  };
   const CART_KEY = "overprint-cart-v1";
-  const BRIDGE_URL = "https://script.google.com/macros/s/AKfycbwbqcm3KsHSIXtTr5RGn5nTdm6heaFU7kD04y5a2AQso1ykHREqlO7LvFcrunWH5V7AVg/exec";
-  // Orders are written through :commit with a server timestamp, so Firestore
-  // stamps createdAt itself. A buyer's device clock running fast can no longer
-  // turn a good order into a rejected one.
-  const COMMIT_URL =
-    "https://firestore.googleapis.com/v1/projects/" +
-    FIREBASE.projectId +
-    "/databases/(default)/documents:commit?key=" +
-    FIREBASE.apiKey;
 
   const CATALOG = {
     "create-never-give-up": { name: "كرييت — نيفر جيف أب", price: 749 },
@@ -255,13 +253,8 @@
       submitBtn.textContent = "بيتبعت…";
 
       try {
-        const orderId = await sendOrder({ ...data, phone, lines, subtotal });
-        // The tracking document is a nice-to-have: if it fails, the order stands.
-        try {
-          await sendTracking(orderId);
-        } catch {}
-        notifyOwner(orderId, { ...data, phone, lines, subtotal, photo: idPhoto });
-        showDone(overlay, orderId, data, lines, subtotal);
+        const orderRef = await sendOrder({ ...data, phone, lines, subtotal, photo: idPhoto });
+        showDone(overlay, orderRef, data, lines, subtotal);
         try {
           window.localStorage.removeItem(CART_KEY);
         } catch {}
@@ -287,139 +280,82 @@
     return p;
   }
 
-  function fsString(v) {
-    return { stringValue: String(v) };
-  }
-
-  function newOrderId() {
+  function newRef() {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    const bytes = new Uint8Array(20);
+    const bytes = new Uint8Array(6);
     const c = window.crypto || window.msCrypto;
     if (c && c.getRandomValues) c.getRandomValues(bytes);
     else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-    let id = "";
-    for (let i = 0; i < bytes.length; i++) id += chars[bytes[i] % chars.length];
-    return id;
+    let ref = "";
+    for (let i = 0; i < 6; i++) ref += chars[bytes[i] % chars.length];
+    return ref;
   }
 
+  function newId() {
+    const c = window.crypto || window.msCrypto;
+    if (c && c.randomUUID) return c.randomUUID();
+    const b = new Uint8Array(16);
+    c.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.prototype.map.call(b, (x) => ("0" + x.toString(16)).slice(-2)).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" +
+      h.slice(16, 20) + "-" + h.slice(20);
+  }
+
+  function b64ToBlob(b64) {
+    const bin = window.atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: "image/jpeg" });
+  }
+
+  // The order goes straight into the orders table with the public key, and the
+  // shop's Telegram message is sent by the server the moment the row lands.
+  // The ID photo goes to a private bucket that only the server can read; it is
+  // deleted right after the Telegram message is delivered.
   async function sendOrder(order) {
-    const orderId = newOrderId();
-    const fields = {
-      status: fsString("new"),
-      source: fsString("test-tees-store"),
-      customer: {
-        mapValue: {
-          fields: {
-            name: fsString(order.name),
-            phone: fsString(order.phone),
-            city: fsString(order.city),
-            address: fsString(order.address),
-            notes: fsString(order.notes || ""),
-          },
-        },
-      },
-      items: {
-        arrayValue: {
-          values: order.lines.map((l) => ({
-            mapValue: {
-              fields: {
-                id: fsString(l.id),
-                name: fsString(l.name),
-                size: fsString(l.size),
-                qty: { integerValue: String(l.qty) },
-                price: { integerValue: String(l.price) },
-              },
-            },
-          })),
-        },
-      },
-      subtotal: { integerValue: String(order.subtotal) },
-      total: { integerValue: String(order.subtotal) },
-    };
-
-    const body = {
-      writes: [
-        {
-          update: {
-            name: "projects/" + FIREBASE.projectId + "/databases/(default)/documents/orders/" + orderId,
-            fields: fields,
-          },
-          updateTransforms: [{ fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" }],
-        },
-      ],
-    };
-
-    const res = await fetch(COMMIT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    if (!res.ok) {
-      let detail = "";
-      try {
-        const j = await res.json();
-        detail = (j.error && (j.error.status || j.error.message)) || "";
-      } catch {}
-      throw new Error("firestore " + res.status + " " + detail);
+    const id = newId();
+    const photoPath = order.photo ? id + ".jpg" : null;
+    if (order.photo) {
+      const up = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .upload(photoPath, b64ToBlob(order.photo.b64), {
+          contentType: "image/jpeg",
+          upsert: false,
+        });
+      if (up.error) throw new Error("photo " + up.error.message);
     }
-    await res.json();
-    return orderId;
-  }
-
-  // The buyer's tracking code is the last six characters of the order id, the
-  // same code the shop owner sees on the dashboard. The tracking document holds
-  // only the status and its times, so the code alone never exposes customer data.
-  async function sendTracking(orderId) {
-    const code = String(orderId).slice(-6).toUpperCase();
-    const body = {
-      writes: [
-        {
-          update: {
-            name:
-              "projects/" + FIREBASE.projectId + "/databases/(default)/documents/tracking/" + code,
-            fields: { status: fsString("new") },
-          },
-          updateTransforms: [
-            { fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" },
-            { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" },
-          ],
-          currentDocument: { exists: false },
-        },
-      ],
+    const row = {
+      id: id,
+      customer_name: order.name,
+      customer_phone: order.phone,
+      customer_city: order.city,
+      customer_address: order.address,
+      customer_notes: order.notes || "",
+      items: order.lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        size: l.size,
+        qty: l.qty,
+        price: l.price,
+      })),
+      subtotal: order.subtotal,
+      total: order.subtotal,
+      photo_path: photoPath,
     };
-    const res = await fetch(COMMIT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error("tracking " + res.status);
-    await res.json();
-    return code;
-  }
-
-  // The shop owner's Telegram message is sent by a server-side bridge; the page
-  // only says "this order id just happened". Nothing about it shows to the buyer.
-  function notifyOwner(orderId, order) {
-    if (!BRIDGE_URL || BRIDGE_URL.indexOf("__") === 0) return;
-    try {
-      fetch(BRIDGE_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          ref: String(orderId).slice(-6).toUpperCase(),
-          name: order.name,
-          phone: order.phone,
-          city: order.city,
-          address: order.address,
-          notes: order.notes || "",
-          items: order.lines.map((l) => ({ name: l.name, size: l.size, qty: l.qty, price: l.price })),
-          total: order.subtotal,
-          photo: order.photo ? { mime: order.photo.mime, b64: order.photo.b64 } : undefined,
-        }),
-      }).catch(() => {});
-    } catch {}
+    let lastError = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const ref = newRef();
+      const { error } = await supabase.from("orders").insert({ ...row, ref: ref });
+      if (!error) return ref;
+      lastError = error;
+      // 23505 means the six-character code is taken; draw another one.
+      if (error.code !== "23505") break;
+    }
+    throw new Error(
+      "order " + ((lastError && (lastError.message || lastError.code)) || "failed")
+    );
   }
 
   // Compress the ID photo in the browser before it leaves the phone: long edge
@@ -479,8 +415,8 @@
     }
   }
 
-  function showDone(overlay, orderId, data, lines, subtotal) {
-    const shortNo = orderId.slice(-6).toUpperCase();
+  function showDone(overlay, orderRef, data, lines, subtotal) {
+    const shortNo = orderRef;
     const recap =
       lines.map((l) => esc(l.name) + " · " + esc(l.size) + " × " + l.qty).join("<br>") +
       "<br><b>الإجمالي: " + money(subtotal) + "</b>";

@@ -111,8 +111,14 @@
 
       <section id="gate" class="card gate">
         <h1>لوحة الطلبات</h1>
-        <p>الصفحة دي لصاحب المتجر بس. سجّل دخول بحساب جوجل المسموح عشان تشوف الطلبات.</p>
-        <button class="primary" id="signIn">تسجيل الدخول بجوجل</button>
+        <p>الصفحة دي لصاحب المتجر بس. سجّل دخول بالإيميل والباسورد بتوعك عشان تشوف الطلبات.</p>
+        <input id="email" type="email" dir="ltr" autocomplete="username" placeholder="الإيميل"
+          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.6rem" />
+        <input id="password" type="password" dir="ltr" autocomplete="current-password" placeholder="الباسورد"
+          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.8rem" />
+        <button class="primary" id="signIn">تسجيل الدخول</button>
         <div id="gateMsg" style="margin-top: 1rem"></div>
       </section>
 
@@ -135,45 +141,21 @@
     <input id="photoPicker" type="file" accept="image/*" hidden />
 
     <script type="module">
-      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-      import {
-        getAuth,
-        GoogleAuthProvider,
-        signInWithPopup,
-        signInWithRedirect,
-        getRedirectResult,
-        onAuthStateChanged,
-        setPersistence,
-        browserLocalPersistence,
-        signOut,
-      } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-      import {
-        getFirestore,
-        collection,
-        getDocs,
-        doc,
-        updateDoc,
-        setDoc,
-        deleteDoc,
-        serverTimestamp,
-      } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+      import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-      const FIREBASE = {
-        apiKey: "AIzaSyDnbUGd0uMQ-INDz6wG8sUL2WJS109mSF0",
-        authDomain: "test-tees-store.firebaseapp.com",
-        projectId: "test-tees-store",
-      };
+      const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";
+      const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZuaGxueGhtcXVmandwcWRla252Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5ODAxNDIsImV4cCI6MjExMjU1NjE0Mn0.GA7FvP1GX97sJ3dDrizu63Qt5VbQHE_mn7BFBpjhgmw";
 
-      // Only this account may read orders. The real gate is in the Firestore
-      // rules; this check just avoids showing an empty panel to anyone else.
+      // Only this account may read orders. This check hides the panel for anyone
+      // else; the database's own row level security is what actually stops them.
       const OWNER_EMAIL = "3moryashraf90@gmail.com";
       const SHOP_NAME = "OVERPRINT";
       const SHOP_SUB = "تيشيرتات ستريت وير";
       const TZ = "Africa/Cairo";
 
-      const app = initializeApp(FIREBASE);
-      const auth = getAuth(app);
-      const db = getFirestore(app);
+      const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true },
+      });
 
       const $ = (id) => document.getElementById(id);
       const gate = $("gate");
@@ -196,12 +178,22 @@
       const money = (n) => (Number(n) || 0).toLocaleString("en-US") + " ج.م";
       const esc = (s) =>
         String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      const toDate = (v) => (v && typeof v.toDate === "function" ? v.toDate() : v instanceof Date ? v : null);
+      const toDate = (v) => {
+        if (!v) return null;
+        if (typeof v.toDate === "function") return v.toDate();
+        if (v instanceof Date) return v;
+        const d = new Date(v);
+        return isNaN(d.getTime()) ? null : d;
+      };
       const when = (v) => {
         const d = toDate(v);
         return d ? fmtDate.format(d) : "—";
       };
-      const codeOf = (id) => String(id).slice(-6).toUpperCase();
+      const codeOf = (id) => {
+        const o = orders.find((x) => x.id === id);
+        if (o && o.code) return o.code;
+        return String(id || "").replace(/-/g, "").slice(-6).toUpperCase();
+      };
 
       // Dates inside the RTL PDF page get reordered by bidi, so the PDF uses a
       // fixed DD/MM/YYYY + time run wrapped in a left-to-right isolate (U+2066
@@ -255,39 +247,35 @@
 
       // ---------- auth ----------
 
-      setPersistence(auth, browserLocalPersistence).catch(() => {});
-
       $("signIn").addEventListener("click", async () => {
         gateMsg("");
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
+        const email = ($("email").value || "").trim();
+        const password = $("password").value || "";
+        if (!email || !password) {
+          gateMsg("اكتب الإيميل والباسورد.", "err");
+          return;
+        }
+        const btn = $("signIn");
+        btn.disabled = true;
         try {
-          await signInWithPopup(auth, provider);
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          $("password").value = "";
         } catch (err) {
-          const code = (err && err.code) || "";
-          if (
-            code.includes("popup-blocked") ||
-            code.includes("popup-closed-by-user") ||
-            code.includes("operation-not-supported") ||
-            code.includes("cancelled-popup-request")
-          ) {
-            try {
-              await signInWithRedirect(auth, provider);
-              return;
-            } catch (e2) {
-              gateMsg("مش عارفين نفتح تسجيل الدخول. جرّب تاني. (" + ((e2 && e2.code) || "error") + ")");
-              return;
-            }
-          }
-          gateMsg("تسجيل الدخول فشل: " + (code || (err && err.message) || "خطأ غير معروف"));
+          gateMsg("تسجيل الدخول فشل: " + ((err && err.message) || "خطأ غير معروف"), "err");
+        } finally {
+          btn.disabled = false;
         }
       });
 
-      getRedirectResult(auth).catch(() => {});
+      $("password").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") $("signIn").click();
+      });
 
-      $("signOut").addEventListener("click", () => signOut(auth).catch(() => {}));
+      $("signOut").addEventListener("click", () => supabase.auth.signOut().catch(() => {}));
 
-      onAuthStateChanged(auth, async (user) => {
+      supabase.auth.onAuthStateChange(async (_event, session) => {
+        const user = session && session.user;
         if (!user) {
           panel.hidden = true;
           gate.hidden = false;
@@ -311,25 +299,46 @@
 
       // ---------- orders ----------
 
+      function rowToOrder(row) {
+        return {
+          id: row.id,
+          code: String(row.ref || "").toUpperCase(),
+          data: {
+            status: row.status || "new",
+            customer: {
+              name: row.customer_name || "",
+              phone: row.customer_phone || "",
+              city: row.customer_city || "",
+              address: row.customer_address || "",
+              notes: row.customer_notes || "",
+            },
+            items: Array.isArray(row.items) ? row.items : [],
+            subtotal: row.subtotal,
+            total: row.total,
+            statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
+            statusUpdatedAt: row.status_updated_at,
+            createdAt: row.created_at,
+            telegramStatus: row.telegram_status,
+          },
+        };
+      }
+
       async function loadOrders() {
         listEl.innerHTML = '<div class="empty"><span class="spin"></span> بنحمّل الطلبات…</div>';
         statsEl.innerHTML = "";
         try {
-          const snap = await getDocs(collection(db, "orders"));
-          orders = snap.docs
-            .map((d) => ({ id: d.id, data: d.data() || {} }))
-            .sort((a, b) => {
-              const ta = toDate(a.data.createdAt);
-              const tb = toDate(b.data.createdAt);
-              return (tb ? tb.getTime() : 0) - (ta ? ta.getTime() : 0);
-            });
+          const { data, error } = await supabase
+            .from("orders")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          orders = (data || []).map(rowToOrder);
           render();
         } catch (err) {
-          const code = (err && err.code) || "";
           listEl.innerHTML = "";
           panelMsg(
-            "مش قادرين نقرا الطلبات" + (code ? " (" + code + ")" : "") + ". " +
-              (code.includes("permission-denied") ? "الحساب ده مش مسموح له في قواعد قاعدة البيانات." : String((err && err.message) || "")),
+            "مش قادرين نقرا الطلبات" + (err && err.message ? " (" + err.message + ")" : "") +
+              ". اتأكد إنك داخل بالحساب المسموح.",
             "err"
           );
         }
@@ -419,25 +428,6 @@
         );
       }
 
-      // Keeps the buyer's public tracking document in step with the order. The
-      // tracking document carries the status and its times only, nothing else.
-      async function syncTracking(id, status, createdAt) {
-        const code = codeOf(id);
-        try {
-          await setDoc(
-            doc(db, "tracking", code),
-            { status: status, updatedAt: serverTimestamp() },
-            { merge: true }
-          );
-        } catch (err) {
-          await setDoc(doc(db, "tracking", code), {
-            status: status,
-            createdAt: createdAt || new Date(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
       async function setStatus(id, status, btn) {
         if (busy) return;
         const o = orders.find((x) => x.id === id);
@@ -449,16 +439,17 @@
           btn.textContent = "بنحفظ…";
         }
         const hist = Array.isArray(o.data.statusHistory) ? o.data.statusHistory.slice() : [];
-        hist.push({ status: status, at: new Date() });
+        hist.push({ status: status, at: new Date().toISOString() });
         try {
-          await updateDoc(doc(db, "orders", id), {
-            status: status,
-            statusUpdatedAt: serverTimestamp(),
-            statusHistory: hist,
-          });
-          try {
-            await syncTracking(id, status, o.data.createdAt);
-          } catch {}
+          const { error } = await supabase
+            .from("orders")
+            .update({
+              status: status,
+              status_updated_at: new Date().toISOString(),
+              status_history: hist,
+            })
+            .eq("id", id);
+          if (error) throw error;
           await loadOrders();
           panelMsg("حالة الطلب #" + codeOf(id) + " بقت «" + STATUS_LABEL[status] + "».", "ok");
         } catch (err) {
@@ -466,7 +457,7 @@
             btn.disabled = false;
             btn.textContent = old;
           }
-          panelMsg("مش عارفين نحدّث الحالة: " + ((err && err.code) || (err && err.message) || "خطأ"), "err");
+          panelMsg("مش عارفين نحدّث الحالة: " + ((err && err.message) || "خطأ"), "err");
         } finally {
           busy = false;
         }
@@ -483,10 +474,8 @@
           btn.textContent = "بنمسح…";
         }
         try {
-          await deleteDoc(doc(db, "orders", id));
-          try {
-            await deleteDoc(doc(db, "tracking", code));
-          } catch {}
+          const { error } = await supabase.from("orders").delete().eq("id", id);
+          if (error) throw error;
           await loadOrders();
           panelMsg("تم مسح الطلب #" + code + ".", "ok");
         } catch (err) {
@@ -494,7 +483,7 @@
             btn.disabled = false;
             btn.textContent = old;
           }
-          panelMsg("مش عارفين نمسح الطلب: " + ((err && err.code) || (err && err.message) || "خطأ"), "err");
+          panelMsg("مش عارفين نمسح الطلب: " + ((err && err.message) || "خطأ"), "err");
         } finally {
           busy = false;
         }

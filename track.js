@@ -2,13 +2,18 @@
    The buyer types the code they got at checkout and sees the order status and
    its times. The public Firestore document behind it holds only the status and
    those times: no name, phone, address or items can ever come back from it. */
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZuaGxueGhtcXVmandwcWRla252Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5ODAxNDIsImV4cCI6MjExMjU1NjE0Mn0.GA7FvP1GX97sJ3dDrizu63Qt5VbQHE_mn7BFBpjhgmw";
+
+// The public key can call one thing: track_order. It answers with the status
+// and its times for a single code, never a name, phone, address or items.
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
 (() => {
-  const API_KEY = "AIzaSyDnbUGd0uMQ-INDz6wG8sUL2WJS109mSF0";
-  const PROJECT = "test-tees-store";
-  const DOC_URL =
-    "https://firestore.googleapis.com/v1/projects/" +
-    PROJECT +
-    "/databases/(default)/documents/tracking/";
 
   const LABELS = {
     new: { text: "تم استلام الطلب", hint: "طلبك وصلنا وبنجهّزه.", cls: "new" },
@@ -116,23 +121,16 @@
       "</div>";
   }
 
-  function readDoc(doc) {
-    const f = (doc && doc.fields) || {};
-    const str = (v) => (v && (v.timestampValue || v.stringValue)) || null;
-    return {
-      status: (f.status && f.status.stringValue) || null,
-      createdAt: str(f.createdAt),
-      updatedAt: str(f.updatedAt),
-    };
-  }
-
   async function lookup(code) {
-    const res = await fetch(DOC_URL + encodeURIComponent(code) + "?key=" + API_KEY, {
-      cache: "no-store",
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error("http " + res.status);
-    return readDoc(await res.json());
+    const { data, error } = await supabase.rpc("track_order", { p_code: code });
+    if (error) throw new Error(error.message || "rpc");
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return null;
+    return {
+      status: row.status || null,
+      createdAt: row.created_at || null,
+      updatedAt: row.updated_at || null,
+    };
   }
 
   let busy = false;
