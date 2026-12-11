@@ -180,7 +180,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       '<input id="opck-notes" name="notes" type="text" placeholder="أي حاجة تحب تقولها"></div>' +
       '<div class="opck-field"><label for="opck-id">صورة البطاقة (مطلوبة)</label>' +
       '<input id="opck-id" name="idphoto" type="file" accept="image/*" capture="environment">' +
-      '<p class="opck-hint">بتتصغّر على موبايلك قبل الإرسال. مش بتتخزن في أي مكان غير تليجرام صاحب المتجر.</p>' +
+      '<p class="opck-hint">بتتصغّر على موبايلك قبل الإرسال، وبتوصل لصاحب المتجر على تليجرام. مفيش حد غير صاحب المتجر بيشوفها.</p>' +
       '<img data-opck-thumb alt="" style="display:none;max-width:120px;border-radius:8px;margin-top:8px"></div>' +
       '<p class="opck-err" data-opck-err></p>' +
       '<div class="opck-actions"><button type="submit" class="op-btn">تأكيد الطلب</button></div>' +

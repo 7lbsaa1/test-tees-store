@@ -15,10 +15,30 @@ const BUCKET = "id-photos";
 const TTL_SECONDS = 300;
 const MAX_PATHS = 50;
 
-const json = (body: unknown, status = 200) =>
+// The admin page is served from GitHub Pages, so the browser sends a preflight
+// for every call. Only that origin is allowed; the login check still decides.
+const ALLOWED_ORIGINS = ["https://7lbsaa1.github.io"];
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") ?? "";
+  const allow = ALLOWED_ORIGINS.includes(origin) ? origin : "null";
+  return {
+    "access-control-allow-origin": allow,
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type, apikey, x-client-info",
+    "access-control-max-age": "86400",
+    vary: "Origin",
+  };
+}
+
+const json = (body: unknown, status = 200, req?: Request) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...(req ? corsHeaders(req) : {}),
+    },
   });
 
 // A photo is always "<uuid>.jpg" - the order id. Anything else is refused, so
@@ -40,23 +60,24 @@ async function ownerFrom(req: Request): Promise<boolean> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  if (req.method === "OPTIONS") return json({ ok: true }, 200, req);
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405, req);
   if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) {
-    return json({ ok: false, error: "not configured" }, 500);
+    return json({ ok: false, error: "not configured" }, 500, req);
   }
-  if (!(await ownerFrom(req))) return json({ ok: false, error: "forbidden" }, 403);
+  if (!(await ownerFrom(req))) return json({ ok: false, error: "forbidden" }, 403, req);
 
   let body: { path?: unknown; paths?: unknown; action?: unknown };
   try {
     body = await req.json();
   } catch {
-    return json({ ok: false, error: "bad json" }, 400);
+    return json({ ok: false, error: "bad json" }, 400, req);
   }
 
   const raw = Array.isArray(body?.paths) ? body.paths : body?.path ? [body.path] : [];
   const paths = [...new Set(raw.filter((p): p is string => typeof p === "string" && NAME_RE.test(p)))]
     .slice(0, MAX_PATHS);
-  if (!paths.length) return json({ ok: false, error: "no valid path" }, 400);
+  if (!paths.length) return json({ ok: false, error: "no valid path" }, 400, req);
 
   const auth = { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY };
 
@@ -66,7 +87,7 @@ Deno.serve(async (req) => {
       headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({ prefixes: paths }),
     });
-    return json({ ok: res.ok, deleted: res.ok ? paths : [] }, res.ok ? 200 : 502);
+    return json({ ok: res.ok, deleted: res.ok ? paths : [] }, res.ok ? 200 : 502, req);
   }
 
   const urls: Record<string, { url: string; expires_in: number }> = {};
@@ -81,6 +102,6 @@ Deno.serve(async (req) => {
       urls[path] = { url: `${SUPABASE_URL}/storage/v1${data.signedURL}`, expires_in: TTL_SECONDS };
     }
   }
-  if (!Object.keys(urls).length) return json({ ok: false, error: "no such photo" }, 404);
-  return json({ ok: true, urls });
+  if (!Object.keys(urls).length) return json({ ok: false, error: "no such photo" }, 404, req);
+  return json({ ok: true, urls }, 200, req);
 });
