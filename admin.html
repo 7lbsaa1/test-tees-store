@@ -190,11 +190,13 @@
       const fmtDate = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
         dateStyle: "medium",
         timeStyle: "short",
+        hour12: true,
         timeZone: TZ,
       });
       const fmtShort = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
         dateStyle: "short",
         timeStyle: "short",
+        hour12: true,
         timeZone: TZ,
       });
 
@@ -218,16 +220,15 @@
         return String(id || "").replace(/-/g, "").slice(-6).toUpperCase();
       };
 
-      // Dates inside the RTL PDF page get reordered by bidi, so the PDF uses a
-      // fixed DD/MM/YYYY + time run wrapped in a left-to-right isolate (U+2066
-      // ... U+2069). That keeps the date readable in an Arabic document.
-      const stampParts = new Intl.DateTimeFormat("en-GB", {
+      // Keep the PDF date in a left-to-right isolate so its numeric date and
+      // 12-hour time stay in order inside the Arabic document.
+      const stampParts = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
-        hour: "2-digit",
+        hour: "numeric",
         minute: "2-digit",
-        hour12: false,
+        hour12: true,
         timeZone: TZ,
       });
       const iso = (text) => "\u2066" + text + "\u2069";
@@ -238,8 +239,8 @@
           const p = stampParts.formatToParts(d).find((x) => x.type === type);
           return p ? p.value : "";
         };
-        const hour = get("hour") === "24" ? "00" : get("hour");
-        return get("day") + "/" + get("month") + "/" + get("year") + " " + hour + ":" + get("minute");
+        return get("day") + "/" + get("month") + "/" + get("year") + " " +
+          get("hour") + ":" + get("minute") + " " + get("dayPeriod");
       };
 
       // The three states the shop owner picked, plus "new" for a fresh order.
