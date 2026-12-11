@@ -97,6 +97,19 @@
       .bar .grow { flex: 1 1 auto; font-size: .8rem; color: var(--muted); }
       #pdfLink { display: none; margin-top: .5rem; font-size: .85rem; }
       #pdfLink a { color: var(--ink); font-weight: 700; }
+      .ph { margin-top: .7rem; }
+      .ph-btn { padding: 0; border: 1px solid var(--line); border-radius: .7rem; overflow: hidden;
+        background: #fff; line-height: 0; }
+      .ph-btn img { display: block; width: 6.5rem; height: 4.5rem; object-fit: cover; }
+      .ph-wait { font-size: .76rem; color: var(--muted); }
+      #lightbox { position: fixed; inset: 0; background: rgba(20,17,14,.9); z-index: 90;
+        display: flex; align-items: center; justify-content: center; padding: 1rem; }
+      #lightbox[hidden] { display: none; }
+      #lightbox .lb-in { max-width: 100%; max-height: 100%; display: flex; flex-direction: column;
+        gap: .6rem; align-items: center; }
+      #lightbox img { max-width: 94vw; max-height: 82vh; border-radius: .5rem; background: #fff; }
+      #lightbox .lb-bar { display: flex; gap: .8rem; align-items: center; }
+      #lightbox .lb-bar a { color: #fff; font-size: .85rem; font-weight: 700; }
     </style>
   </head>
   <body>
@@ -132,13 +145,23 @@
         </div>
         <div id="list"></div>
         <p class="note">
-          صورة البطاقة بتتقرا من جهازك وقت عمل الـPDF بس، وبتتحط في الملف مباشرة. مش بتترفع على أي سيرفر ومش بتتحفظ في قاعدة البيانات.
+          صورة البطاقة بتتحفظ في مساحة خاصة على السيرفر، وبتظهر هنا كصورة صغيرة جنب الطلب. اضغط عليها تشوفها بالحجم الكامل، والـPDF بيستخدمها لوحده. مفيش حد غيرك يقدر يفتحها.
         </p>
         <div id="pdfLink"><a id="pdfOpen" target="_blank" rel="noopener">افتح ملف الـPDF</a></div>
       </section>
     </div>
 
     <input id="photoPicker" type="file" accept="image/*" hidden />
+
+    <div id="lightbox" hidden>
+      <div class="lb-in">
+        <img id="lbImg" alt="صورة البطاقة" />
+        <div class="lb-bar">
+          <a id="lbOpen" href="#" target="_blank" rel="noopener">افتح في تاب جديد</a>
+          <button id="lbClose">قفل</button>
+        </div>
+      </div>
+    </div>
 
     <script type="module">
       import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -274,6 +297,14 @@
 
       $("signOut").addEventListener("click", () => supabase.auth.signOut().catch(() => {}));
 
+      $("lbClose").addEventListener("click", hidePhoto);
+      $("lightbox").addEventListener("click", (ev) => {
+        if (ev.target === $("lightbox")) hidePhoto();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") hidePhoto();
+      });
+
       supabase.auth.onAuthStateChange(async (_event, session) => {
         const user = session && session.user;
         if (!user) {
@@ -319,6 +350,7 @@
             statusUpdatedAt: row.status_updated_at,
             createdAt: row.created_at,
             telegramStatus: row.telegram_status,
+            photoPath: row.photo_path || null,
           },
         };
       }
@@ -333,6 +365,7 @@
             .order("created_at", { ascending: false });
           if (error) throw error;
           orders = (data || []).map(rowToOrder);
+          await signPhotos(orders.map((o) => o.data.photoPath).filter(Boolean));
           render();
         } catch (err) {
           listEl.innerHTML = "";
@@ -376,6 +409,9 @@
         listEl.querySelectorAll("button[data-pdf]").forEach((b) => {
           b.addEventListener("click", () => startPdf(b.getAttribute("data-pdf")));
         });
+        listEl.querySelectorAll("button[data-photo]").forEach((b) => {
+          b.addEventListener("click", () => openPhoto(b.getAttribute("data-photo")));
+        });
       }
 
       function cardHtml(o) {
@@ -407,6 +443,7 @@
           (c.notes ? '<div class="row"><i>ملاحظات: </i><b>' + esc(c.notes) + "</b></div>" : "") +
           "</div>" +
           (itemsTxt ? '<div class="items">' + itemsTxt + "</div>" : "") +
+          photoHtml(o) +
           '<div class="acts">' +
           STATUSES.map(
             (s) =>
@@ -476,6 +513,9 @@
         try {
           const { error } = await supabase.from("orders").delete().eq("id", id);
           if (error) throw error;
+          const gone = orders.find((x) => x.id === id);
+          const photoPath = gone && gone.data ? gone.data.photoPath : null;
+          if (photoPath) await deletePhotos([photoPath]);
           await loadOrders();
           panelMsg("تم مسح الطلب #" + code + ".", "ok");
         } catch (err) {
@@ -489,12 +529,140 @@
         }
       }
 
+      // ---------- ID photos ----------
+      // The bucket is private and has no read policy, so the page can never
+      // fetch an image by itself. The admin-photo function checks the login and
+      // returns a five-minute signed link; that is the only way in.
+      const PHOTO_FN = SUPABASE_URL + "/functions/v1/admin-photo";
+      const SIGN_TTL = 300000;
+      const photoUrls = new Map();
+
+      async function callPhotoFn(payload) {
+        const { data } = await supabase.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) throw new Error("مش مسجل دخول");
+        const res = await fetch(PHOTO_FN, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body || body.ok !== true) {
+          throw new Error((body && body.error) || "photo " + res.status);
+        }
+        return body;
+      }
+
+      async function signPhotos(paths) {
+        const want = (paths || []).filter(
+          (p) => p && (!photoUrls.has(p) || Date.now() - photoUrls.get(p).at > SIGN_TTL - 60000)
+        );
+        if (!want.length) return;
+        try {
+          const body = await callPhotoFn({ paths: want });
+          const at = Date.now();
+          Object.keys(body.urls || {}).forEach((p) =>
+            photoUrls.set(p, { url: body.urls[p].url, at: at })
+          );
+        } catch (err) {
+          panelMsg("صور البطاقات مش راضية تتحمل: " + ((err && err.message) || "خطأ"), "err");
+        }
+      }
+
+      function photoHtml(o) {
+        const path = o.data.photoPath;
+        if (!path) return "";
+        const hit = photoUrls.get(path);
+        return (
+          '<div class="ph">' +
+          (hit
+            ? '<button class="ph-btn" data-photo="' + esc(path) + '" title="افتح الصورة بالحجم الكامل">' +
+              '<img src="' + esc(hit.url) + '" alt="صورة بطاقة ' + esc((o.data.customer || {}).name || "") + '" loading="lazy" />' +
+              "</button>"
+            : '<span class="ph-wait">صورة البطاقة بتتحمّل…</span>') +
+          "</div>"
+        );
+      }
+
+      async function openPhoto(path) {
+        const hit = photoUrls.get(path);
+        if (hit && Date.now() - hit.at < SIGN_TTL - 60000) return showPhoto(hit.url);
+        try {
+          await signPhotos([path]);
+          const fresh = photoUrls.get(path);
+          if (!fresh) throw new Error("مفيش رابط للصورة");
+          showPhoto(fresh.url);
+        } catch (err) {
+          panelMsg("مش قادرين نفتح الصورة: " + ((err && err.message) || "خطأ"), "err");
+        }
+      }
+
+      function showPhoto(url) {
+        $("lbImg").src = url;
+        $("lbOpen").href = url;
+        $("lightbox").hidden = false;
+        document.body.style.overflow = "hidden";
+      }
+
+      function hidePhoto() {
+        $("lightbox").hidden = true;
+        $("lbImg").removeAttribute("src");
+        $("lbOpen").href = "#";
+        document.body.style.overflow = "";
+      }
+
+      async function deletePhotos(paths) {
+        try {
+          await callPhotoFn({ action: "delete", paths: paths });
+        } catch (err) {
+          // The order row is already gone; a leftover photo is the lesser evil.
+        }
+        paths.forEach((p) => photoUrls.delete(p));
+      }
+
       // ---------- PDF ----------
 
-      function startPdf(id) {
-        pendingOrderId = id;
-        picker.value = "";
-        picker.click();
+      // The PDF uses the photo saved with the order. An order from before the
+      // photo was kept has none, so it falls back to picking one from the device.
+      async function startPdf(id) {
+        const o = orders.find((x) => x.id === id);
+        if (!o) return;
+        const path = o.data.photoPath;
+        if (!path) {
+          pendingOrderId = id;
+          picker.value = "";
+          picker.click();
+          return;
+        }
+        panelMsg("بنجهّز الـPDF…", "ok");
+        try {
+          await signPhotos([path]);
+          const hit = photoUrls.get(path);
+          if (!hit) throw new Error("مفيش رابط للصورة");
+          const img = await loadImageFromUrl(hit.url);
+          const blob = await makeOrderPdf(o, img);
+          deliverPdf(blob, "order-" + codeOf(id) + ".pdf");
+          panelMsg("الـPDF جاهز: order-" + codeOf(id) + ".pdf", "ok");
+        } catch (err) {
+          panelMsg("مش عارفين نعمل الـPDF: " + ((err && err.message) || "خطأ"), "err");
+        }
+      }
+
+      function loadImageFromUrl(url) {
+        return fetch(url, { cache: "no-store" })
+          .then((res) => {
+            if (!res.ok) throw new Error("تحميل الصورة فشل");
+            return res.blob();
+          })
+          .then((blob) => {
+            const objUrl = URL.createObjectURL(blob);
+            return new Promise((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error("الصورة دي مش مقروءة."));
+              img.src = objUrl;
+            });
+          });
       }
 
       picker.addEventListener("change", async () => {

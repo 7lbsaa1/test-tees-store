@@ -312,8 +312,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
   // The order goes straight into the orders table with the public key, and the
   // shop's Telegram message is sent by the server the moment the row lands.
-  // The ID photo goes to a private bucket that only the server can read; it is
-  // deleted right after the Telegram message is delivered.
+  // The ID photo goes to a private bucket that nobody can read with this key.
+  // It stays there so the shop owner can open it from the admin page.
   async function sendOrder(order) {
     const id = newId();
     const photoPath = order.photo ? id + ".jpg" : null;

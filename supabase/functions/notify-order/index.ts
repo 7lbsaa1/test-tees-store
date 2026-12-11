@@ -1,7 +1,8 @@
 // Supabase Edge Function: notify-order
 // Called by a database trigger (and by a retry cron) when an order row is created.
-// Sends the order to the shop owner's Telegram chat, with the buyer's ID photo,
-// then deletes the photo from storage so it lives nowhere except Telegram.
+// Sends the order to the shop owner's Telegram chat, with the buyer's ID photo.
+// The photo stays in the private id-photos bucket afterwards so the shop owner
+// can open it from the admin page; only the admin-photo function can read it.
 
 const TELEGRAM_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const CHAT_ID = Deno.env.get("TELEGRAM_CHAT_ID") ?? "";
@@ -78,14 +79,6 @@ async function storageDownload(path: string): Promise<Blob | null> {
   );
   if (!res.ok) return null;
   return await res.blob();
-}
-
-async function storageDelete(path: string): Promise<boolean> {
-  const res = await fetch(
-    `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(path)}`,
-    { method: "DELETE", headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY } },
-  );
-  return res.ok;
 }
 
 async function markOrder(id: string, patch: Record<string, unknown>) {
@@ -169,8 +162,7 @@ Deno.serve(async (req) => {
   }
 
   if (sent) {
-    // The photo is only meant to live in the shop owner's Telegram chat.
-    if (order.photo_path) await storageDelete(order.photo_path);
+    // The photo is kept: the admin page shows it next to the order.
     await markOrder(order.id, {
       telegram_status: "sent",
       telegram_sent_at: new Date().toISOString(),

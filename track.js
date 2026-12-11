@@ -1,7 +1,7 @@
 /* OVERPRINT — مراجعة الطلب.
    The buyer types the code they got at checkout and sees the order status and
-   its times. The public Firestore document behind it holds only the status and
-   those times: no name, phone, address or items can ever come back from it. */
+   its times. The track_order function behind it returns only the status and
+   those times for one code: no name, phone, address or items can come back. */
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";

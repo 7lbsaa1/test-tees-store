@@ -14,8 +14,11 @@ the moment a row lands.
 2. The page inserts one row into `public.orders` with the same key.
 3. A trigger on insert calls the `notify-order` Edge Function through `pg_net`.
 4. The function sends the order to the shop's Telegram chat — with the photo as a
-   photo message — then deletes the photo from the bucket and marks the row
-   `telegram_status = 'sent'`.
+   photo message — marks the row `telegram_status = 'sent'`, and leaves the photo
+   in the bucket.
+5. The admin page asks the `admin-photo` Edge Function for a five-minute signed
+   link to each photo and shows it as a thumbnail under the order; clicking it
+   opens the full-size image. The owner is the only one who can get a link.
 5. `pg_cron` retries any order still `pending` after a few minutes (function down,
    network blip) and, once a day, snapshots the whole table into
    `private.orders_snapshots` (kept 60 days).
@@ -25,8 +28,13 @@ the moment a row lands.
 | Role | orders | id-photos bucket |
 | --- | --- | --- |
 | `anon` (the public page) | INSERT only. No select, update or delete — enforced by GRANT *and* row level security. | upload only, no read, no list |
-| `authenticated` with the owner email | select, update, delete (row level security checks the JWT email) | nothing |
+| `authenticated` with the owner email | select, update, delete (row level security checks the JWT email) | no direct read either: the owner goes through the `admin-photo` function, which returns a signed link that dies after 5 minutes |
 | `service_role` (server only) | everything | everything |
+
+The bucket has no read policy for anyone. That is deliberate: an ID photo is not
+something a public key, or even a signed-in session, should be able to fetch
+directly. `admin-photo` verifies the caller's JWT against the auth server and
+only answers `3moryashraf90@gmail.com` (override with the `ADMIN_EMAIL` secret).
 
 Public signups are disabled on the project, so nobody can create an account that
 would then hit the row level security check. The owner account is
@@ -40,7 +48,8 @@ else — no name, phone, address or items.
 
 - `migrations/0001_orders.sql` — table, constraints, triggers, RLS, tracking function, bucket.
 - `migrations/0002_notify.sql` — Telegram trigger, retry, daily snapshot.
-- `functions/notify-order/index.ts` — the Edge Function.
+- `functions/notify-order/index.ts` — sends the order and the photo to Telegram.
+- `functions/admin-photo/index.ts` — signed photo links for the signed-in owner, and photo deletion when an order is deleted.
 - `../scripts/backup-orders.sh` — `pg_dump` of the orders table.
 
 ## Secrets (Edge Function)
