@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>لوحة الطلبات — OVERPRINT</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f7f4ee" />
+    <link rel="icon" href="/test-tees-store/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Cairo:wght@300;400;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #f7f4ee;
+        --card: #fffdf9;
+        --ink: #1a1714;
+        --muted: #6b6257;
+        --line: #e2dbcf;
+        --accent: #1a1714;
+        --ok: #1f7a4d;
+        --okbg: #e7f4ec;
+        --new: #9a6b16;
+        --newbg: #fbf1dc;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Cairo, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      .wrap { max-width: 60rem; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+      header.top {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; flex-wrap: wrap; padding: .5rem 0 1.25rem;
+      }
+      .brand { display: flex; flex-direction: column; line-height: 1.1; }
+      .brand b { font-family: Anton, Cairo, sans-serif; font-size: 1.6rem; letter-spacing: .06em; }
+      .brand span { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+      .who { font-size: .78rem; color: var(--muted); text-align: left; }
+      button {
+        font-family: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+        border-radius: .7rem; border: 1px solid var(--line); background: var(--card);
+        color: var(--ink); padding: .55rem .9rem;
+      }
+      button:active { transform: translateY(1px); }
+      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      button:disabled { opacity: .5; cursor: default; }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: 1rem;
+        padding: 1rem; margin-bottom: .9rem;
+      }
+      .gate { max-width: 26rem; margin: 12vh auto 0; text-align: center; }
+      .gate h1 { font-size: 1.25rem; margin: .2rem 0 .5rem; }
+      .gate p { color: var(--muted); font-size: .88rem; margin: 0 0 1.2rem; line-height: 1.7; }
+      .stats { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      .stat {
+        flex: 1 1 8rem; background: var(--card); border: 1px solid var(--line);
+        border-radius: .9rem; padding: .7rem .85rem;
+      }
+      .stat i { display: block; font-style: normal; font-size: .74rem; color: var(--muted); }
+      .stat b { font-size: 1.5rem; font-weight: 800; }
+      .ord-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+      .code { font-family: Anton, Cairo, sans-serif; font-size: 1.15rem; letter-spacing: .08em; }
+      .chip { font-size: .74rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px; }
+      .chip.new { background: var(--newbg); color: var(--new); }
+      .chip.ok { background: var(--okbg); color: var(--ok); }
+      .chip.prep { background: #eef1fb; color: #3b4c9a; }
+      .chip.ship { background: #e8f3fb; color: #1b6a92; }
+      .chip.done { background: var(--okbg); color: var(--ok); }
+      .st.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .acts .del { border-color: #e7c9c4; color: #8d2b20; background: #fdf3f1; }
+      .hist { margin-top: .55rem; font-size: .75rem; color: var(--muted); line-height: 1.75; }
+      .rows { margin: .7rem 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .9rem; }
+      @media (max-width: 34rem) { .rows { grid-template-columns: 1fr; } }
+      .row { font-size: .85rem; line-height: 1.6; }
+      .row i { font-style: normal; color: var(--muted); }
+      .row b { font-weight: 700; }
+      .items { margin-top: .6rem; font-size: .84rem; color: var(--muted); line-height: 1.7; }
+      .items b { color: var(--ink); }
+      .acts { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
+      .acts button { flex: 0 0 auto; }
+      .note { font-size: .76rem; color: var(--muted); line-height: 1.7; margin-top: .2rem; }
+      .msg { font-size: .85rem; padding: .6rem .8rem; border-radius: .7rem; margin-bottom: .8rem; }
+      .msg.err { background: #fdecea; color: #8d2b20; }
+      .msg.ok { background: var(--okbg); color: var(--ok); }
+      .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; font-size: .9rem; }
+      .spin { display: inline-block; width: .9rem; height: .9rem; border: 2px solid var(--line);
+        border-top-color: var(--ink); border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -2px; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+      .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .9rem; }
+      .bar .grow { flex: 1 1 auto; font-size: .8rem; color: var(--muted); }
+      #pdfLink { display: none; margin-top: .5rem; font-size: .85rem; }
+      #pdfLink a { color: var(--ink); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">
+          <b>OVERPRINT</b>
+          <span>لوحة الطلبات</span>
+        </div>
+        <div class="who" id="who"></div>
+      </header>
+
+      <section id="gate" class="card gate">
+        <h1>لوحة الطلبات</h1>
+        <p>الصفحة دي لصاحب المتجر بس. سجّل دخول بالإيميل والباسورد بتوعك عشان تشوف الطلبات.</p>
+        <input id="email" type="email" dir="ltr" autocomplete="username" placeholder="الإيميل"
+          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.6rem" />
+        <input id="password" type="password" dir="ltr" autocomplete="current-password" placeholder="الباسورد"
+          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.8rem" />
+        <button class="primary" id="signIn">تسجيل الدخول</button>
+        <div id="gateMsg" style="margin-top: 1rem"></div>
+      </section>
+
+      <section id="panel" hidden>
+        <div id="panelMsg"></div>
+        <div class="stats" id="stats"></div>
+        <div class="bar">
+          <span class="grow" id="barInfo"></span>
+          <button id="refresh">تحديث</button>
+          <button id="signOut">خروج</button>
+        </div>
+        <div id="list"></div>
+        <p class="note">
+          صورة البطاقة بتتقرا من جهازك وقت عمل الـPDF بس، وبتتحط في الملف مباشرة. مش بتترفع على أي سيرفر ومش بتتحفظ في قاعدة البيانات.
+        </p>
+        <div id="pdfLink"><a id="pdfOpen" target="_blank" rel="noopener">افتح ملف الـPDF</a></div>
+      </section>
+    </div>
+
+    <input id="photoPicker" type="file" accept="image/*" hidden />
+
+    <script type="module">
+      import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+      const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";
+      const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZuaGxueGhtcXVmandwcWRla252Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5ODAxNDIsImV4cCI6MjExMjU1NjE0Mn0.GA7FvP1GX97sJ3dDrizu63Qt5VbQHE_mn7BFBpjhgmw";
+
+      // Only this account may read orders. This check hides the panel for anyone
+      // else; the database's own row level security is what actually stops them.
+      const OWNER_EMAIL = "3moryashraf90@gmail.com";
+      const SHOP_NAME = "OVERPRINT";
+      const SHOP_SUB = "تيشيرتات ستريت وير";
+      const TZ = "Africa/Cairo";
+
+      const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true },
+      });
+
+      const $ = (id) => document.getElementById(id);
+      const gate = $("gate");
+      const panel = $("panel");
+      const listEl = $("list");
+      const statsEl = $("stats");
+      const picker = $("photoPicker");
+
+      const fmtDate = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: TZ,
+      });
+      const fmtShort = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: TZ,
+      });
+
+      const money = (n) => (Number(n) || 0).toLocaleString("en-US") + " ج.م";
+      const esc = (s) =>
+        String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const toDate = (v) => {
+        if (!v) return null;
+        if (typeof v.toDate === "function") return v.toDate();
+        if (v instanceof Date) return v;
+        const d = new Date(v);
+        return isNaN(d.getTime()) ? null : d;
+      };
+      const when = (v) => {
+        const d = toDate(v);
+        return d ? fmtDate.format(d) : "—";
+      };
+      const codeOf = (id) => {
+        const o = orders.find((x) => x.id === id);
+        if (o && o.code) return o.code;
+        return String(id || "").replace(/-/g, "").slice(-6).toUpperCase();
+      };
+
+      // Dates inside the RTL PDF page get reordered by bidi, so the PDF uses a
+      // fixed DD/MM/YYYY + time run wrapped in a left-to-right isolate (U+2066
+      // ... U+2069). That keeps the date readable in an Arabic document.
+      const stampParts = new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: TZ,
+      });
+      const iso = (text) => "\u2066" + text + "\u2069";
+      const stamp = (v) => {
+        const d = toDate(v);
+        if (!d) return "—";
+        const get = (type) => {
+          const p = stampParts.formatToParts(d).find((x) => x.type === type);
+          return p ? p.value : "";
+        };
+        const hour = get("hour") === "24" ? "00" : get("hour");
+        return get("day") + "/" + get("month") + "/" + get("year") + " " + hour + ":" + get("minute");
+      };
+
+      // The three states the shop owner picked, plus "new" for a fresh order.
+      const STATUSES = [
+        { key: "prepared", label: "تم التجهيز" },
+        { key: "shipping", label: "في الطريق" },
+        { key: "delivered", label: "تم التسليم" },
+      ];
+      const STATUS_LABEL = {
+        new: "جديد",
+        prepared: "تم التجهيز",
+        shipping: "في الطريق",
+        delivered: "تم التسليم",
+      };
+      const STATUS_CLASS = { new: "new", prepared: "prep", shipping: "ship", delivered: "done" };
+
+      let orders = [];
+      let busy = false;
+      let pendingOrderId = null;
+      let lastPdfUrl = null;
+
+      function panelMsg(text, kind) {
+        $("panelMsg").innerHTML = text ? '<div class="msg ' + (kind || "ok") + '">' + esc(text) + "</div>" : "";
+      }
+      function gateMsg(text, kind) {
+        $("gateMsg").innerHTML = text ? '<div class="msg ' + (kind || "err") + '">' + esc(text) + "</div>" : "";
+      }
+
+      // ---------- auth ----------
+
+      $("signIn").addEventListener("click", async () => {
+        gateMsg("");
+        const email = ($("email").value || "").trim();
+        const password = $("password").value || "";
+        if (!email || !password) {
+          gateMsg("اكتب الإيميل والباسورد.", "err");
+          return;
+        }
+        const btn = $("signIn");
+        btn.disabled = true;
+        try {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          $("password").value = "";
+        } catch (err) {
+          gateMsg("تسجيل الدخول فشل: " + ((err && err.message) || "خطأ غير معروف"), "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("password").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") $("signIn").click();
+      });
+
+      $("signOut").addEventListener("click", () => supabase.auth.signOut().catch(() => {}));
+
+      supabase.auth.onAuthStateChange(async (_event, session) => {
+        const user = session && session.user;
+        if (!user) {
+          panel.hidden = true;
+          gate.hidden = false;
+          $("who").textContent = "";
+          return;
+        }
+        const email = (user.email || "").toLowerCase();
+        if (email !== OWNER_EMAIL) {
+          gate.hidden = false;
+          panel.hidden = true;
+          $("who").textContent = email;
+          gateMsg("الحساب " + email + " مش مسموح له بالصفحة دي. سجّل خروج وجرّب الحساب الصح.", "err");
+          return;
+        }
+        gate.hidden = true;
+        panel.hidden = false;
+        $("who").textContent = email;
+        gateMsg("");
+        await loadOrders();
+      });
+
+      // ---------- orders ----------
+
+      function rowToOrder(row) {
+        return {
+          id: row.id,
+          code: String(row.ref || "").toUpperCase(),
+          data: {
+            status: row.status || "new",
+            customer: {
+              name: row.customer_name || "",
+              phone: row.customer_phone || "",
+              city: row.customer_city || "",
+              address: row.customer_address || "",
+              notes: row.customer_notes || "",
+            },
+            items: Array.isArray(row.items) ? row.items : [],
+            subtotal: row.subtotal,
+            total: row.total,
+            statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
+            statusUpdatedAt: row.status_updated_at,
+            createdAt: row.created_at,
+            telegramStatus: row.telegram_status,
+          },
+        };
+      }
+
+      async function loadOrders() {
+        listEl.innerHTML = '<div class="empty"><span class="spin"></span> بنحمّل الطلبات…</div>';
+        statsEl.innerHTML = "";
+        try {
+          const { data, error } = await supabase
+            .from("orders")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          orders = (data || []).map(rowToOrder);
+          render();
+        } catch (err) {
+          listEl.innerHTML = "";
+          panelMsg(
+            "مش قادرين نقرا الطلبات" + (err && err.message ? " (" + err.message + ")" : "") +
+              ". اتأكد إنك داخل بالحساب المسموح.",
+            "err"
+          );
+        }
+      }
+
+      function render() {
+        const total = orders.length;
+        const count = (k) => orders.filter((o) => (o.data.status || "new") === k).length;
+        statsEl.innerHTML =
+          '<div class="stat"><i>كل الطلبات</i><b>' + total + "</b></div>" +
+          '<div class="stat"><i>جديد</i><b>' + count("new") + "</b></div>" +
+          '<div class="stat"><i>تم التجهيز</i><b>' + count("prepared") + "</b></div>" +
+          '<div class="stat"><i>في الطريق</i><b>' + count("shipping") + "</b></div>" +
+          '<div class="stat"><i>تم التسليم</i><b>' + count("delivered") + "</b></div>";
+
+        $("barInfo").textContent = total
+          ? "آخر تحديث " + fmtShort.format(new Date())
+          : "";
+
+        if (!total) {
+          listEl.innerHTML = '<div class="card empty">مفيش طلبات لسه.</div>';
+          return;
+        }
+
+        listEl.innerHTML = orders.map(cardHtml).join("");
+
+        listEl.querySelectorAll("button[data-status]").forEach((b) => {
+          b.addEventListener("click", () =>
+            setStatus(b.getAttribute("data-order"), b.getAttribute("data-status"), b)
+          );
+        });
+        listEl.querySelectorAll("button[data-delete]").forEach((b) => {
+          b.addEventListener("click", () => deleteOrder(b.getAttribute("data-delete"), b));
+        });
+        listEl.querySelectorAll("button[data-pdf]").forEach((b) => {
+          b.addEventListener("click", () => startPdf(b.getAttribute("data-pdf")));
+        });
+      }
+
+      function cardHtml(o) {
+        const d = o.data;
+        const c = d.customer || {};
+        const items = Array.isArray(d.items) ? d.items : [];
+        const st = d.status || "new";
+        const hist = Array.isArray(d.statusHistory) ? d.statusHistory : [];
+        const lastAt = d.statusUpdatedAt || (hist.length ? hist[hist.length - 1].at : null);
+        const itemsTxt = items
+          .map((it) => esc(it.name) + " — " + esc(it.size) + " × " + esc(it.qty))
+          .join("<br />");
+        return (
+          '<article class="card" data-order="' + esc(o.id) + '">' +
+          '<div class="ord-head">' +
+          '<span class="code">#' + esc(codeOf(o.id)) + "</span>" +
+          '<span class="chip ' + (STATUS_CLASS[st] || "new") + '">' + esc(STATUS_LABEL[st] || st) + "</span>" +
+          "</div>" +
+          '<div class="rows">' +
+          '<div class="row"><i>الاسم: </i><b>' + esc(c.name || "—") + "</b></div>" +
+          '<div class="row"><i>الموبايل: </i><b dir="ltr">' + esc(c.phone || "—") + "</b></div>" +
+          '<div class="row"><i>المحافظة: </i><b>' + esc(c.city || "—") + "</b></div>" +
+          '<div class="row"><i>الإجمالي: </i><b>' + money(d.total) + "</b></div>" +
+          '<div class="row"><i>العنوان: </i><b>' + esc(c.address || "—") + "</b></div>" +
+          '<div class="row"><i>وقت الشراء: </i><b>' + esc(when(d.createdAt)) + "</b></div>" +
+          (lastAt
+            ? '<div class="row"><i>آخر تغيير للحالة: </i><b>' + esc(when(lastAt)) + "</b></div>"
+            : "") +
+          (c.notes ? '<div class="row"><i>ملاحظات: </i><b>' + esc(c.notes) + "</b></div>" : "") +
+          "</div>" +
+          (itemsTxt ? '<div class="items">' + itemsTxt + "</div>" : "") +
+          '<div class="acts">' +
+          STATUSES.map(
+            (s) =>
+              '<button class="st' + (st === s.key ? " on" : "") + '" data-status="' + s.key +
+              '" data-order="' + esc(o.id) + '"' + (st === s.key ? " disabled" : "") + ">" +
+              s.label + "</button>"
+          ).join("") +
+          '<button data-pdf="' + esc(o.id) + '">PDF</button>' +
+          '<button class="del" data-delete="' + esc(o.id) + '">امسح الطلب</button>' +
+          "</div>" +
+          (hist.length
+            ? '<div class="hist">' +
+              hist
+                .map((h) => esc(STATUS_LABEL[h.status] || h.status) + " — " + esc(when(h.at)))
+                .join("<br />") +
+              "</div>"
+            : "") +
+          "</article>"
+        );
+      }
+
+      async function setStatus(id, status, btn) {
+        if (busy) return;
+        const o = orders.find((x) => x.id === id);
+        if (!o) return;
+        busy = true;
+        const old = btn ? btn.textContent : "";
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "بنحفظ…";
+        }
+        const hist = Array.isArray(o.data.statusHistory) ? o.data.statusHistory.slice() : [];
+        hist.push({ status: status, at: new Date().toISOString() });
+        try {
+          const { error } = await supabase
+            .from("orders")
+            .update({
+              status: status,
+              status_updated_at: new Date().toISOString(),
+              status_history: hist,
+            })
+            .eq("id", id);
+          if (error) throw error;
+          await loadOrders();
+          panelMsg("حالة الطلب #" + codeOf(id) + " بقت «" + STATUS_LABEL[status] + "».", "ok");
+        } catch (err) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = old;
+          }
+          panelMsg("مش عارفين نحدّث الحالة: " + ((err && err.message) || "خطأ"), "err");
+        } finally {
+          busy = false;
+        }
+      }
+
+      async function deleteOrder(id, btn) {
+        if (busy) return;
+        const code = codeOf(id);
+        if (!window.confirm("متأكد إنك عايز تمسح الطلب #" + code + "؟ مش هيرجع تاني.")) return;
+        busy = true;
+        const old = btn ? btn.textContent : "";
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "بنمسح…";
+        }
+        try {
+          const { error } = await supabase.from("orders").delete().eq("id", id);
+          if (error) throw error;
+          await loadOrders();
+          panelMsg("تم مسح الطلب #" + code + ".", "ok");
+        } catch (err) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = old;
+          }
+          panelMsg("مش عارفين نمسح الطلب: " + ((err && err.message) || "خطأ"), "err");
+        } finally {
+          busy = false;
+        }
+      }
+
+      // ---------- PDF ----------
+
+      function startPdf(id) {
+        pendingOrderId = id;
+        picker.value = "";
+        picker.click();
+      }
+
+      picker.addEventListener("change", async () => {
+        const file = picker.files && picker.files[0];
+        const id = pendingOrderId;
+        if (!file || !id) return;
+        const o = orders.find((x) => x.id === id);
+        if (!o) return;
+        panelMsg("بنجهّز الـPDF…", "ok");
+        try {
+          const img = await readImage(file);
+          const blob = await makeOrderPdf(o, img);
+          deliverPdf(blob, "order-" + codeOf(id) + ".pdf");
+          panelMsg("الـPDF جاهز: order-" + codeOf(id) + ".pdf", "ok");
+        } catch (err) {
+          panelMsg("مش عارفين نعمل الـPDF: " + ((err && err.message) || "خطأ"), "err");
+        } finally {
+          picker.value = "";
+          pendingOrderId = null;
+        }
+      });
+
+      function readImage(file) {
+        return new Promise((resolve, reject) => {
+          if (!file.type || !/^image\//.test(file.type)) {
+            return reject(new Error("اختار صورة من الجهاز."));
+          }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("مش قادرين نقرا الصورة."));
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error("الصورة دي مش مقروءة. جرّب صورة تانية."));
+            img.src = String(reader.result);
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function deliverPdf(blob, name) {
+        if (lastPdfUrl) URL.revokeObjectURL(lastPdfUrl);
+        lastPdfUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = lastPdfUrl;
+        a.download = name;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const link = $("pdfOpen");
+        link.href = lastPdfUrl;
+        link.setAttribute("download", name);
+        $("pdfLink").style.display = "block";
+      }
+
+      function fitFont(text, maxWidth, start, min, family) {
+        let size = start;
+        while (size > min) {
+          const f = "700 " + size + "px " + family;
+          const c = fitFont.ctx;
+          c.font = f;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 2;
+        }
+        return size;
+      }
+
+      async function makeOrderPdf(order, img) {
+        const W = 1240;
+        const H = 1754;
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        fitFont.ctx = ctx;
+
+        try {
+          await Promise.all([
+            document.fonts.load("700 64px Anton"),
+            document.fonts.load("700 34px Cairo"),
+            document.fonts.load("400 30px Cairo"),
+          ]);
+        } catch {}
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+        ctx.direction = "rtl";
+        ctx.textBaseline = "alphabetic";
+        const M = 90;
+
+        // header
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#1a1714";
+        ctx.font = "700 86px Anton, Cairo, sans-serif";
+        ctx.fillText(SHOP_NAME, W / 2, 140);
+        ctx.fillStyle = "#6b6257";
+        ctx.font = "400 30px Cairo, sans-serif";
+        ctx.fillText(SHOP_SUB, W / 2, 190);
+        ctx.strokeStyle = "#e2dbcf";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(M, 225);
+        ctx.lineTo(W - M, 225);
+        ctx.stroke();
+
+        const d = order.data || {};
+        const c = d.customer || {};
+        const st = d.status || "new";
+
+        // order code + status
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#1a1714";
+        ctx.font = "700 54px Anton, Cairo, sans-serif";
+        ctx.fillText("#" + codeOf(order.id), W - M, 320);
+        ctx.textAlign = "left";
+        ctx.font = "700 28px Cairo, sans-serif";
+        ctx.fillStyle = st === "delivered" ? "#1f7a4d" : "#9a6b16";
+        ctx.fillText(STATUS_LABEL[st] || "جديد", M, 316);
+
+        // fields
+        let y = 410;
+        const rows = [
+          ["الاسم", c.name || "—"],
+          ["الموبايل", c.phone || "—"],
+          ["المحافظة", c.city || "—"],
+          ["العنوان", c.address || "—"],
+          ["وقت الشراء", iso(stamp(d.createdAt) + " (القاهرة)")],
+          [
+            "آخر تحديث للحالة",
+            d.statusUpdatedAt ? iso(stamp(d.statusUpdatedAt) + " (القاهرة)") : "لسه ماتحددتش",
+          ],
+          ["الإجمالي", money(d.total)],
+        ];
+        for (const [label, value] of rows) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#6b6257";
+          ctx.font = "400 30px Cairo, sans-serif";
+          ctx.fillText(label, W - M, y);
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#1a1714";
+          const isLong = String(value).length > 40;
+          const size = isLong ? 28 : 34;
+          ctx.font = "700 " + size + "px Cairo, sans-serif";
+          const lines = wrapLines(ctx, String(value), W - 2 * M - 220);
+          for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], M, y + i * (size + 8));
+          }
+          y += Math.max(1, lines.length) * (size + 8) + 22;
+        }
+
+        // items
+        const items = Array.isArray(d.items) ? d.items : [];
+        if (items.length) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#6b6257";
+          ctx.font = "400 30px Cairo, sans-serif";
+          ctx.fillText("القطع", W - M, y);
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#1a1714";
+          ctx.font = "700 30px Cairo, sans-serif";
+          const txt = items.map((it) => it.name + " — " + it.size + " × " + it.qty).join("  |  ");
+          const lines = wrapLines(ctx, txt, W - 2 * M - 220);
+          for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], M, y + i * 40);
+          y += lines.length * 40 + 24;
+        }
+
+        // photo
+        const boxTop = Math.max(y + 10, 940);
+        const boxH = H - boxTop - 190;
+        const boxW = W - 2 * M;
+        ctx.strokeStyle = "#d8cfc0";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        roundRect(ctx, M, boxTop, boxW, boxH, 18);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const pad = 22;
+        const availW = boxW - pad * 2;
+        const availH = boxH - pad * 2;
+        const scale = Math.min(availW / img.width, availH / img.height);
+        const dw = Math.round(img.width * scale);
+        const dh = Math.round(img.height * scale);
+        const dx = M + pad + Math.round((availW - dw) / 2);
+        const dy = boxTop + pad + Math.round((availH - dh) / 2);
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        // footer
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#6b6257";
+        ctx.font = "400 26px Cairo, sans-serif";
+        ctx.fillText("صورة البطاقة — " + (c.name || ""), W / 2, boxTop - 22);
+        ctx.fillText(
+          "اتعملت من لوحة الطلبات — " + SHOP_NAME + " — " + iso(stamp(new Date())),
+          W / 2,
+          H - 90
+        );
+
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+        if (!blob) throw new Error("مش قادرين نجهّز الصفحة.");
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        return jpegPdf(bytes, W, H);
+      }
+
+      function wrapLines(ctx, text, maxWidth) {
+        const words = String(text).split(/\s+/);
+        const lines = [];
+        let line = "";
+        for (const w of words) {
+          const test = line ? line + " " + w : w;
+          if (ctx.measureText(test).width > maxWidth && line) {
+            lines.push(line);
+            line = w;
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        return lines.length ? lines : ["—"];
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      // Wrap one full-page JPEG into a one-page A4 PDF. No library needed: the
+      // JPEG is embedded as a DCTDecode image, which every PDF reader handles.
+      function jpegPdf(jpeg, iw, ih) {
+        const enc = new TextEncoder();
+        const parts = [];
+        let size = 0;
+        const add = (x) => {
+          const b = typeof x === "string" ? enc.encode(x) : x;
+          parts.push(b);
+          size += b.length;
+        };
+        const PAGE_W = 595.28;
+        const PAGE_H = 841.89;
+        const off = {};
+
+        add("%PDF-1.4\n");
+        off[1] = size;
+        add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        off[2] = size;
+        add("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        off[3] = size;
+        add(
+          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+            PAGE_W +
+            " " +
+            PAGE_H +
+            "] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
+        );
+        const content = "q\n" + PAGE_W + " 0 0 " + PAGE_H + " 0 0 cm\n/Im0 Do\nQ\n";
+        off[4] = size;
+        add("4 0 obj\n<< /Length " + content.length + " >>\nstream\n" + content + "endstream\nendobj\n");
+        off[5] = size;
+        add(
+          "5 0 obj\n<< /Type /XObject /Subtype /Image /Width " +
+            iw +
+            " /Height " +
+            ih +
+            " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " +
+            jpeg.length +
+            " >>\nstream\n"
+        );
+        add(jpeg);
+        add("\nendstream\nendobj\n");
+
+        const xref = size;
+        let table = "xref\n0 6\n0000000000 65535 f \n";
+        for (let i = 1; i <= 5; i++) table += String(off[i]).padStart(10, "0") + " 00000 n \n";
+        add(table);
+        add("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+
+        return new Blob(parts, { type: "application/pdf" });
+      }
+
+      $("refresh").addEventListener("click", () => {
+        panelMsg("");
+        loadOrders();
+      });
+    </script>
+  </body>
+</html>
