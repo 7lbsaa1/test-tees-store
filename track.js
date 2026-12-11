@@ -59,6 +59,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   const fmt = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
     dateStyle: "medium",
     timeStyle: "short",
+    hour12: true,
     timeZone: "Africa/Cairo",
   });
 
