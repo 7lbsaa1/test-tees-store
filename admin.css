@@ -1,0 +1,110 @@
+/* OVERPRINT order dashboard styles. Split out of admin.html so the page can
+   run under a Content-Security-Policy without 'unsafe-inline'. */
+      :root {
+        --paper: #f7f4ee;
+        --card: #fffdf9;
+        --ink: #1a1714;
+        --muted: #6b6257;
+        --line: #e2dbcf;
+        --accent: #1a1714;
+        --ok: #1f7a4d;
+        --okbg: #e7f4ec;
+        --new: #9a6b16;
+        --newbg: #fbf1dc;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Cairo, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      .wrap { max-width: 60rem; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+      header.top {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; flex-wrap: wrap; padding: .5rem 0 1.25rem;
+      }
+      .brand { display: flex; flex-direction: column; line-height: 1.1; }
+      .brand b { font-family: Anton, Cairo, sans-serif; font-size: 1.6rem; letter-spacing: .06em; }
+      .brand span { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+      .who { font-size: .78rem; color: var(--muted); text-align: left; }
+      button {
+        font-family: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+        border-radius: .7rem; border: 1px solid var(--line); background: var(--card);
+        color: var(--ink); padding: .55rem .9rem;
+      }
+      button:active { transform: translateY(1px); }
+      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      button:disabled { opacity: .5; cursor: default; }
+      .card {
+        background: var(--card); border: 1px solid var(--line); border-radius: 1rem;
+        padding: 1rem; margin-bottom: .9rem;
+      }
+      .gate { max-width: 26rem; margin: 12vh auto 0; text-align: center; }
+      .gate h1 { font-size: 1.25rem; margin: .2rem 0 .5rem; }
+      .gate p { color: var(--muted); font-size: .88rem; margin: 0 0 1.2rem; line-height: 1.7; }
+      .stats { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      .stat {
+        flex: 1 1 8rem; background: var(--card); border: 1px solid var(--line);
+        border-radius: .9rem; padding: .7rem .85rem;
+      }
+      .stat i { display: block; font-style: normal; font-size: .74rem; color: var(--muted); }
+      .stat b { font-size: 1.5rem; font-weight: 800; }
+      .ord-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+      .code { font-family: Anton, Cairo, sans-serif; font-size: 1.15rem; letter-spacing: .08em; }
+      .chip { font-size: .74rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px; }
+      .chip.new { background: var(--newbg); color: var(--new); }
+      .chip.ok { background: var(--okbg); color: var(--ok); }
+      .chip.prep { background: #eef1fb; color: #3b4c9a; }
+      .chip.ship { background: #e8f3fb; color: #1b6a92; }
+      .chip.done { background: var(--okbg); color: var(--ok); }
+      .st.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .acts .del { border-color: #e7c9c4; color: #8d2b20; background: #fdf3f1; }
+      .hist { margin-top: .55rem; font-size: .75rem; color: var(--muted); line-height: 1.75; }
+      .rows { margin: .7rem 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .9rem; }
+      @media (max-width: 34rem) { .rows { grid-template-columns: 1fr; } }
+      .row { font-size: .85rem; line-height: 1.6; }
+      .row i { font-style: normal; color: var(--muted); }
+      .row b { font-weight: 700; }
+      .items { margin-top: .6rem; font-size: .84rem; color: var(--muted); line-height: 1.7; }
+      .items b { color: var(--ink); }
+      .acts { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
+      .acts button { flex: 0 0 auto; }
+      .note { font-size: .76rem; color: var(--muted); line-height: 1.7; margin-top: .2rem; }
+      .msg { font-size: .85rem; padding: .6rem .8rem; border-radius: .7rem; margin-bottom: .8rem; }
+      .msg.err { background: #fdecea; color: #8d2b20; }
+      .msg.ok { background: var(--okbg); color: var(--ok); }
+      .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; font-size: .9rem; }
+      .spin { display: inline-block; width: .9rem; height: .9rem; border: 2px solid var(--line);
+        border-top-color: var(--ink); border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -2px; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+      .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .9rem; }
+      .bar .grow { flex: 1 1 auto; font-size: .8rem; color: var(--muted); }
+      #pdfLink { display: none; margin-top: .5rem; font-size: .85rem; }
+      #pdfLink a { color: var(--ink); font-weight: 700; }
+      .ph { margin-top: .7rem; }
+      .ph-btn { padding: 0; border: 1px solid var(--line); border-radius: .7rem; overflow: hidden;
+        background: #fff; line-height: 0; }
+      .ph-btn img { display: block; width: 6.5rem; height: 4.5rem; object-fit: cover; }
+      .ph-wait { font-size: .76rem; color: var(--muted); }
+      #lightbox { position: fixed; inset: 0; background: rgba(20,17,14,.9); z-index: 90;
+        display: flex; align-items: center; justify-content: center; padding: 1rem; }
+      #lightbox[hidden] { display: none; }
+      #lightbox .lb-in { max-width: 100%; max-height: 100%; display: flex; flex-direction: column;
+        gap: .6rem; align-items: center; }
+      #lightbox img { max-width: 94vw; max-height: 82vh; border-radius: .5rem; background: #fff; }
+      #lightbox .lb-bar { display: flex; gap: .8rem; align-items: center; }
+      #lightbox .lb-bar a { color: #fff; font-size: .85rem; font-weight: 700; }
+
+/* Was an inline style attribute on the two login fields. */
+.inp {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: .9rem;
+  padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .7rem;
+  background: #fff;
+}
+#email.inp { margin-bottom: .6rem; }
+#password.inp { margin-bottom: .8rem; }
+
+/* Was an inline style attribute on the gate message box. */
+.mt1 { margin-top: 1rem; }
