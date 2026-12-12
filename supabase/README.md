@@ -31,6 +31,10 @@ the moment a row lands.
 | `authenticated` with the owner email | select, update, delete (row level security checks the JWT email) | no direct read either: the owner goes through the `admin-photo` function, which returns a signed link that dies after 5 minutes |
 | `service_role` (server only) | everything | everything |
 
+`admin-photo` answers two page origins, GitHub Pages and the Vercel mirror
+(`https://test-tees-store.vercel.app`); a page on any other origin gets a CORS
+answer the browser throws away, which shows up as `Failed to fetch`.
+
 The bucket has no read policy for anyone. That is deliberate: an ID photo is not
 something a public key, or even a signed-in session, should be able to fetch
 directly. `admin-photo` verifies the caller's JWT against the auth server and
@@ -81,6 +85,9 @@ deployed with `verify_jwt` **off** because it runs before there is a session.
   a live device row may read orders.
 - `revoke` closes one device row from the devices view, which needs an `aal2`
   session (authenticator app code).
+- `delete_device` drops a row that is already closed, so the list does not keep
+  every old phone for ever. Same `aal2` gate; an open row must be closed first,
+  and the device you are using cannot be deleted.
 
 Five wrong passwords lock the account for 15 minutes; the next five lock it for
 an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`

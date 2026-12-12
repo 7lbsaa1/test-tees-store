@@ -11,6 +11,8 @@
 //            page arrives holding a session, and this records the device and
 //            opens access. It refuses unless the password step just happened.
 //   revoke : signs one device out (called from the TOTP-gated devices view).
+//   delete_device : drops a signed-out device's row for good, so the list does
+//            not keep growing with old phones.
 //
 // The service role key stays here. The browser only ever holds the anon key.
 
@@ -549,6 +551,66 @@ async function revoke(req: Request, sessionId: string) {
   return json({ ok: true, revoked: sessionId }, 200, req);
 }
 
+// A signed-out device keeps its row so the list can show that it was closed.
+// Deleting removes it for good. Only a row that is already closed may go, so
+// this can never cut off a session that is still open, and the account's own
+// current device is refused. With the row gone there is no live device left, so
+// the orders policy (session_live) answers nothing to that session.
+async function deleteDevice(req: Request, sessionId: string) {
+  const header = req.headers.get("authorization") ?? "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match) return json({ ok: false, error: "auth" }, 401, req);
+
+  const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${match[1]}`, apikey: ANON_KEY },
+  });
+  if (!userRes.ok) return json({ ok: false, error: "auth" }, 401, req);
+  const user = await userRes.json().catch(() => null);
+  const email = String(user?.email ?? "").toLowerCase();
+  const claims = jwtPayload(match[1]);
+  if (claims.aal !== "aal2" || !(await adminExists(email))) {
+    return json(
+      { ok: false, error: "aal", message: "لازم كود تطبيق المصادقة الأول قبل ما تمسح جهاز." },
+      403,
+      req,
+    );
+  }
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(String(sessionId || ""))) {
+    return json({ ok: false, error: "input" }, 400, req);
+  }
+  if (sessionId === claims.session_id) {
+    return json(
+      { ok: false, error: "self", message: "الجهاز ده هو اللي انت شغال عليه دلوقتي." },
+      400,
+      req,
+    );
+  }
+
+  const look = await svc(
+    `/rest/v1/admin_devices?session_id=eq.${encodeURIComponent(sessionId)}&select=id,revoked_at`,
+  );
+  const found = look.ok ? await look.json().catch(() => []) : [];
+  const row = Array.isArray(found) ? found[0] : null;
+  if (!row) return json({ ok: false, error: "not_found", message: "الجهاز ده مش موجود." }, 404, req);
+  if (!row.revoked_at) {
+    return json(
+      { ok: false, error: "not_revoked", message: "اقفل الجهاز الأول، وبعدين امسحه من القايمة." },
+      400,
+      req,
+    );
+  }
+
+  const del = await svc(`/rest/v1/admin_devices?session_id=eq.${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+    headers: { Prefer: "return=representation" },
+  });
+  const gone = del.ok ? await del.json().catch(() => []) : [];
+  if (!Array.isArray(gone) || !gone.length) {
+    return json({ ok: false, error: "not_found", message: "الجهاز ده مش موجود." }, 404, req);
+  }
+  return json({ ok: true, deleted: sessionId }, 200, req);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return json({ ok: true }, 200, req);
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405, req);
@@ -573,6 +635,7 @@ Deno.serve(async (req) => {
     if (action === "verify") return await verify(req, email, code);
     if (action === "attach") return await attach(req);
     if (action === "revoke") return await revoke(req, String(body?.session_id ?? ""));
+    if (action === "delete_device") return await deleteDevice(req, String(body?.session_id ?? ""));
     return json({ ok: false, error: "action" }, 400, req);
   } catch (err) {
     console.error("admin-login", action, err);

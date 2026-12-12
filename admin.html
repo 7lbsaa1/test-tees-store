@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-U6l6E++6ep5KSbtUHuoHFJpJFFUBT6BBYxeJN5OOBJU=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-QMlheN1kg4aBvg+uNZFCQkRLA80Xtl64K8GO3jZKgw4=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-xmmpavXUe3ZCD6kJ5sgW98aU3giCAzSzvZugtiAaXYs=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-ZVJ/48+HiEOPjjbqpYjXhZ+B2GZ0GVCsUGPxBGSEZho=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -136,6 +136,7 @@
         background: #f4efe6; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .6rem;
         word-break: break-all; text-align: center; }
       .dev-acts { display: flex; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
+      .dev-acts .del { border-color: #e7c9c4; color: #8d2b20; background: #fdf3f1; }
     </style>
   </head>
   <body>
@@ -1263,6 +1264,9 @@
         $("devList").querySelectorAll("button[data-revoke]").forEach((b) => {
           b.addEventListener("click", () => revokeDevice(b.getAttribute("data-revoke"), b));
         });
+        $("devList").querySelectorAll("button[data-del]").forEach((b) => {
+          b.addEventListener("click", () => deleteDevice(b.getAttribute("data-del"), b));
+        });
       }
 
       function deviceHtml(d, mine) {
@@ -1281,6 +1285,9 @@
           (!off && !isMine
             ? '<div class="dev-acts"><button data-revoke="' + esc(d.session_id) + '">اقفل الجهاز ده</button></div>'
             : "") +
+          (off
+            ? '<div class="dev-acts"><button class="del" data-del="' + esc(d.session_id) + '">امسح الجهاز من القايمة</button></div>'
+            : "") +
           "</article>"
         );
       }
@@ -1297,6 +1304,24 @@
           return;
         }
         await loadDevices();
+      }
+
+      // A signed-out device stays in the list as history. This removes the row
+      // for good: with no live row left, even a token that session still holds
+      // reads nothing, because the orders policy asks for a live device row.
+      async function deleteDevice(sessionId, btn) {
+        if (!window.confirm("تمسح الجهاز ده من القايمة نهائي؟ مش هيظهر تاني.")) return;
+        const { data } = await supabase.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        btn.disabled = true;
+        const r = await authCall({ action: "delete_device", session_id: sessionId }, token);
+        if (!r.body.ok) {
+          btn.disabled = false;
+          mfaMsg(r.body.message || "مش قادرين نمسح الجهاز.", "err");
+          return;
+        }
+        await loadDevices();
+        mfaMsg("الجهاز اتمسح من القايمة.", "ok");
       }
 
       $("devicesBtn").addEventListener("click", openDevices);

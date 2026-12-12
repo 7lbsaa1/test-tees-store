@@ -15,9 +15,12 @@ const BUCKET = "id-photos";
 const TTL_SECONDS = 300;
 const MAX_PATHS = 50;
 
-// The admin page is served from GitHub Pages, so the browser sends a preflight
-// for every call. Only that origin is allowed; the login check still decides.
-const ALLOWED_ORIGINS = ["https://7lbsaa1.github.io"];
+// The admin page is served from GitHub Pages and from its Vercel mirror, so
+// both origins are allowed; the login check still decides.
+const ALLOWED_ORIGINS = [
+  "https://7lbsaa1.github.io",
+  "https://test-tees-store.vercel.app",
+];
 
 function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";
