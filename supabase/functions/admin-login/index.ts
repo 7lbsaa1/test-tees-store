@@ -271,6 +271,7 @@ function cleanHints(raw) {
     brands: cleanText(h.brands, 120),
     screen: /^\d{2,5}x\d{2,5}$/.test(screen) ? screen : "",
     formFactors: cleanText((Array.isArray(h.formFactors) ? h.formFactors.join(",") : h.formFactors), 24),
+    referrer: cleanText(h.referrer, 200),
     tz: cleanText(h.tz, 40),
     lang: cleanText(h.lang, 12),
     touch: Math.min(10, Math.max(0, num(h.touch))),
@@ -432,11 +433,37 @@ const IN_APP = [
   [/slack/i, "slack", "سلاك"],
 ];
 
+// An app that opens a link in its own window can hand over the package it came
+// from ("android-app://org.telegram.messenger"), which names the app even when
+// the user agent does not.
+const APP_PACKAGES = {
+  "org.telegram.messenger": ["telegram", "تيليجرام"],
+  "org.thunderdog.challegram": ["telegram", "تيليجرام"],
+  "com.facebook.katana": ["facebook", "فيسبوك"],
+  "com.facebook.lite": ["facebook", "فيسبوك"],
+  "com.instagram.android": ["instagram", "إنستجرام"],
+  "com.whatsapp": ["whatsapp", "واتساب"],
+  "com.twitter.android": ["x", "إكس"],
+  "com.snapchat.android": ["snapchat", "سناب شات"],
+  "com.zhiliaoapp.musically": ["tiktok", "تيك توك"],
+  "com.linkedin.android": ["linkedin", "لينكدإن"],
+  "com.discord": ["discord", "ديسكورد"],
+  "com.slack": ["slack", "سلاك"],
+};
+
+function appFromReferrer(referrer) {
+  const m = String(referrer || "").match(/^android-app:\/\/([A-Za-z0-9_.]+)/i);
+  const hit = m ? APP_PACKAGES[m[1].toLowerCase()] : null;
+  return hit ? { key: hit[0], name: hit[1] } : null;
+}
+
 function detectInApp(ua, hints) {
   const s = String(ua || "");
   for (let i = 0; i < IN_APP.length; i++) {
     if (IN_APP[i][0].test(s)) return { key: IN_APP[i][1], name: IN_APP[i][2] };
   }
+  const fromRef = appFromReferrer(hints && hints.referrer);
+  if (fromRef) return fromRef;
   // An Android WebView says so itself: "; wv" and a "Version/4.0" token.
   if (/;\s*wv\b/i.test(s) || /version\/4\.0/i.test(s)) {
     return { key: "webview", name: "متصفح تطبيق" };
@@ -716,6 +743,7 @@ async function recordDevice(req: Request, email: string, session: Record<string,
     screen: snap.screen,
     tz: snap.tz,
     lang: snap.lang,
+    referrer: snap.referrer,
     touch: snap.touch,
     header_model: headerModel,
   };

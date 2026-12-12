@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-GRqF4G7jIsCDdOLoMHfhpOZ3Co29xr9dbWIoeRhBBHQ=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-jYCMpPkLAmcV1p0UUjIQZhLarwn89RXc1yOZAvj3Ccc=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-c7qP8vJT7U1gAsiNgbEh+BtxvNOiHJzlTmi2TuBWP2w=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-jYCMpPkLAmcV1p0UUjIQZhLarwn89RXc1yOZAvj3Ccc=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -390,6 +390,8 @@
           screen: window.screen ? screen.width + "x" + screen.height : "",
           lang: navigator.language || "",
           tz: "",
+          // A link opened from an app's own window carries the app's package.
+          referrer: (document.referrer || "").slice(0, 200),
         };
         try {
           hints.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -1334,17 +1336,18 @@
       // Apple never gives one to any browser, and Chrome on Android does answer
       // it: say which case this is instead of leaving a bare "(تقريبي)".
       function deviceNote(d) {
+        if (d.platform === "iOS" || d.platform === "iPadOS") {
+          return "آبل مش بتقول موديل الجهاز لأي متصفح، فالاسم عام.";
+        }
+        if (d.model) return "";
         if (d.inapp) {
           const inside = d.inapp === "webview"
             ? "متصفح جوه تطبيق (مش كروم)"
             : "متصفح " + (d.inapp_name || "التطبيق") + " الداخلي";
           return "انت دخلت من " + inside + "، وده بيخفي موديل الموبايل. افتح اللينك في كروم (Chrome) على الموبايل عشان يتسجل اسم الجهاز الحقيقي.";
         }
-        if (d.platform === "Android" && !d.model) {
+        if (d.platform === "Android") {
           return "المتصفح مش بيقول موديل الموبايل. افتح الصفحة في كروم (Chrome) على الموبايل: كروم بيقول الموديل، والاسم هيتسجل لوحده.";
-        }
-        if (d.platform === "iOS" || d.platform === "iPadOS") {
-          return "آبل مش بتقول موديل الجهاز لأي متصفح، فالاسم عام.";
         }
         return "";
       }

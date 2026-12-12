@@ -152,6 +152,24 @@ const cases = [
     expect: { label: "Android 13", inapp: "telegram", webview: false, modelHidden: true },
   },
   {
+    name: "An app window that hands over its package name",
+    ua: UA.telegramAndroid,
+    hints: { platform: "Android", platformVersion: "14.0.0", model: "", referrer: "android-app://org.telegram.messenger" },
+    expect: { label: "Android 14", inapp: "telegram", inappName: "تيليجرام", modelHidden: true },
+  },
+  {
+    name: "A web link from Telegram in a real browser is not Telegram's window",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "16.0.0", model: "", brands: "Chromium 146, Google Chrome 146", referrer: "https://t.me/somechannel" },
+    expect: { label: "Android 16", inapp: "", modelHidden: true },
+  },
+  {
+    name: "Facebook's package name",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "15.0.0", model: "", referrer: "android-app://com.facebook.katana" },
+    expect: { inapp: "facebook", inappName: "فيسبوك" },
+  },
+  {
     name: "Chrome-dressed app window: Chromium brand alone gives it away",
     ua: UA.chromeReduced,
     hints: { platform: "Android", platformVersion: "15.0.0", model: "", brands: "Chromium 146", touch: 5 },
