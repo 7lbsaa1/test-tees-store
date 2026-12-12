@@ -4,13 +4,13 @@
 //
 // The id-photos bucket is private and has no read policy for anyone at all:
 // not anon, not authenticated. The only way to an image is this function, and
-// it answers one person - the owner's own login. The service role key never
+// it answers the admins list only. The service role key never
 // leaves the server.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const OWNER_EMAIL = (Deno.env.get("ADMIN_EMAIL") ?? "3moryashraf90@gmail.com").toLowerCase();
+
 const BUCKET = "id-photos";
 const TTL_SECONDS = 300;
 const MAX_PATHS = 50;
@@ -46,8 +46,9 @@ const json = (body: unknown, status = 200, req?: Request) =>
 const NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 
 // The gateway already checks the JWT signature. This asks the auth server who
-// the token belongs to, and only the owner's email gets an answer.
-async function ownerFrom(req: Request): Promise<boolean> {
+// the token belongs to, then answers only an email on the admins list. Adding a
+// second admin is one row in public.admins, not a redeploy.
+async function isAdmin(req: Request): Promise<boolean> {
   const header = req.headers.get("authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return false;
@@ -56,7 +57,15 @@ async function ownerFrom(req: Request): Promise<boolean> {
   });
   if (!res.ok) return false;
   const user = await res.json().catch(() => null);
-  return String(user?.email ?? "").toLowerCase() === OWNER_EMAIL;
+  const email = String(user?.email ?? "").toLowerCase();
+  if (!email) return false;
+  const list = await fetch(
+    `${SUPABASE_URL}/rest/v1/admins?email=eq.${encodeURIComponent(email)}&select=email`,
+    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } },
+  );
+  if (!list.ok) return false;
+  const rows = await list.json().catch(() => []);
+  return Array.isArray(rows) && rows.length > 0;
 }
 
 Deno.serve(async (req) => {
@@ -65,7 +74,7 @@ Deno.serve(async (req) => {
   if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) {
     return json({ ok: false, error: "not configured" }, 500, req);
   }
-  if (!(await ownerFrom(req))) return json({ ok: false, error: "forbidden" }, 403, req);
+  if (!(await isAdmin(req))) return json({ ok: false, error: "forbidden" }, 403, req);
 
   let body: { path?: unknown; paths?: unknown; action?: unknown };
   try {

@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-U6l6E++6ep5KSbtUHuoHFJpJFFUBT6BBYxeJN5OOBJU=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-QMlheN1kg4aBvg+uNZFCQkRLA80Xtl64K8GO3jZKgw4=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -110,6 +111,31 @@
       #lightbox img { max-width: 94vw; max-height: 82vh; border-radius: .5rem; background: #fff; }
       #lightbox .lb-bar { display: flex; gap: .8rem; align-items: center; }
       #lightbox .lb-bar a { color: #fff; font-size: .85rem; font-weight: 700; }
+
+      /* Two-step login, devices and the authenticator gate */
+      .steps { display: flex; gap: .45rem; justify-content: center; margin: 0 0 1.1rem; }
+      .step-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--line); }
+      .step-dot.on { background: var(--accent); }
+      .code-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.6rem; letter-spacing: .55rem;
+        text-align: center; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem;
+        background: #fff; direction: ltr; margin-bottom: .8rem; }
+      .hint { font-size: .82rem; color: var(--muted); line-height: 1.8; margin: .9rem 0 0; }
+      .linkish { background: none; border: none; padding: 0; font: inherit; font-size: .82rem; color: var(--muted);
+        text-decoration: underline; cursor: pointer; }
+      .dev-list { display: flex; flex-direction: column; gap: .7rem; margin-top: .8rem; }
+      .dev { border: 1px solid var(--line); border-radius: .8rem; padding: .8rem; background: #fff; }
+      .dev.now { border-color: var(--ok); background: var(--okbg); }
+      .dev-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+      .dev-title { font-weight: 800; font-size: .95rem; }
+      .dev-tag { font-size: .7rem; font-weight: 800; padding: .12rem .5rem; border-radius: 999px; background: var(--okbg); color: var(--ok); white-space: nowrap; }
+      .dev-tag.off { background: #f1ece4; color: var(--muted); }
+      .dev-row { font-size: .82rem; color: var(--muted); line-height: 1.9; }
+      .dev-row b { color: var(--ink); font-weight: 700; }
+      .qr { display: block; width: 190px; height: 190px; margin: .7rem auto; background: #fff; border: 1px solid var(--line); border-radius: .7rem; padding: .5rem; }
+      .secret { direction: ltr; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem;
+        background: #f4efe6; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .6rem;
+        word-break: break-all; text-align: center; }
+      .dev-acts { display: flex; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
     </style>
   </head>
   <body>
@@ -124,14 +150,34 @@
 
       <section id="gate" class="card gate">
         <h1>لوحة الطلبات</h1>
-        <p>الصفحة دي لصاحب المتجر بس. سجّل دخول بالإيميل والباسورد بتوعك عشان تشوف الطلبات.</p>
-        <input id="email" type="email" dir="ltr" autocomplete="username" placeholder="الإيميل"
-          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
-          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.6rem" />
-        <input id="password" type="password" dir="ltr" autocomplete="current-password" placeholder="الباسورد"
-          style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
-          border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.8rem" />
-        <button class="primary" id="signIn">تسجيل الدخول</button>
+        <p id="gateIntro">الصفحة دي لصاحب المتجر بس. دخول بخطوتين: الإيميل والباسورد، وبعدها كود على إيميلك.</p>
+        <div class="steps" aria-hidden="true">
+          <span class="step-dot on" id="dot1"></span>
+          <span class="step-dot" id="dot2"></span>
+        </div>
+
+        <div id="stepPass">
+          <input id="email" type="email" dir="ltr" autocomplete="username" placeholder="الإيميل"
+            style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+            border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.6rem" />
+          <input id="password" type="password" dir="ltr" autocomplete="current-password" placeholder="الباسورد"
+            style="width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:.65rem .8rem;
+            border:1px solid var(--line);border-radius:.7rem;background:#fff;margin-bottom:.8rem" />
+          <button class="primary" id="signIn">تسجيل الدخول</button>
+        </div>
+
+        <div id="stepCode" hidden>
+          <p class="hint" id="codeHint"></p>
+          <input id="code" class="code-input" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
+            placeholder="000000" maxlength="8" />
+          <button class="primary" id="verifyCode">تأكيد الكود</button>
+          <p class="hint">
+            <button class="linkish" id="resendCode" type="button">ابعت الكود تاني</button>
+            ·
+            <button class="linkish" id="backToPass" type="button">ابدأ من الأول</button>
+          </p>
+        </div>
+
         <div id="gateMsg" style="margin-top: 1rem"></div>
       </section>
 
@@ -140,9 +186,29 @@
         <div class="stats" id="stats"></div>
         <div class="bar">
           <span class="grow" id="barInfo"></span>
+          <button id="devicesBtn">الأجهزة</button>
           <button id="refresh">تحديث</button>
           <button id="signOut">خروج</button>
         </div>
+        <section id="devices" class="card" hidden>
+          <div class="dev-head">
+            <span class="dev-title">الأجهزة اللي دخلت الصفحة</span>
+            <button id="devicesClose" type="button">قفل</button>
+          </div>
+          <div id="mfaGate" hidden>
+            <p class="hint" id="mfaHint"></p>
+            <div id="enrollBox" hidden>
+              <img id="qrImg" class="qr" alt="كود QR لتطبيق المصادقة" />
+              <p class="hint">امسح الكود بتطبيق المصادقة. لو المسح مش شغال، اكتب المفتاح ده في البرنامج:</p>
+              <div class="secret" id="qrSecret"></div>
+            </div>
+            <input id="totpCode" class="code-input" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
+              placeholder="000000" maxlength="6" />
+            <button class="primary" id="totpSubmit" type="button">تأكيد</button>
+            <div id="mfaMsg"></div>
+          </div>
+          <div id="devList" class="dev-list"></div>
+        </section>
         <div id="list"></div>
         <p class="note">
           صورة البطاقة بتتحفظ في مساحة خاصة على السيرفر، وبتظهر هنا كصورة صغيرة جنب الطلب. اضغط عليها تشوفها بالحجم الكامل، والـPDF بيستخدمها لوحده. مفيش حد غيرك يقدر يفتحها.
@@ -176,8 +242,15 @@
       const SHOP_SUB = "تيشيرتات ستريت وير";
       const TZ = "Africa/Cairo";
 
+      // The session lives in this tab only: closing the browser means signing in
+      // again, code and all.
+      const tabStore = {
+        getItem: (k) => sessionStorage.getItem(k),
+        setItem: (k, v) => sessionStorage.setItem(k, v),
+        removeItem: (k) => sessionStorage.removeItem(k),
+      };
       const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true },
+        auth: { persistSession: true, autoRefreshToken: true, storage: tabStore },
       });
 
       const $ = (id) => document.getElementById(id);
@@ -186,6 +259,7 @@
       const listEl = $("list");
       const statsEl = $("stats");
       const picker = $("photoPicker");
+      const devices = $("devices");
 
       const fmtDate = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
         dateStyle: "medium",
@@ -262,18 +336,50 @@
       let pendingOrderId = null;
       let lastPdfUrl = null;
 
-      function panelMsg(text, kind) {
-        $("panelMsg").innerHTML = text ? '<div class="msg ' + (kind || "ok") + '">' + esc(text) + "</div>" : "";
-      }
+      // ---------- auth ----------
+      // Two steps: password, then the code/link on the admin's email. The
+      // password step never returns a session - the edge function throws it
+      // away and emails the second step instead.
+
+      const AUTH_FN = SUPABASE_URL + "/functions/v1/admin-login";
+      const cameFromEmailLink = /access_token=/.test(location.hash || "");
+      if (cameFromEmailLink) history.replaceState(null, "", location.pathname + location.search);
+
+      let pendingEmail = "";
+      let signedIn = false;
+
       function gateMsg(text, kind) {
         $("gateMsg").innerHTML = text ? '<div class="msg ' + (kind || "err") + '">' + esc(text) + "</div>" : "";
       }
+      function panelMsg(text, kind) {
+        $("panelMsg").innerHTML = text ? '<div class="msg ' + (kind || "ok") + '">' + esc(text) + "</div>" : "";
+      }
+      function mfaMsg(text, kind) {
+        $("mfaMsg").innerHTML = text ? '<div class="msg ' + (kind || "err") + '">' + esc(text) + "</div>" : "";
+      }
 
-      // ---------- auth ----------
+      function showStep(which) {
+        $("stepPass").hidden = which !== 1;
+        $("stepCode").hidden = which !== 2;
+        $("dot1").className = "step-dot" + (which >= 1 ? " on" : "");
+        $("dot2").className = "step-dot" + (which >= 2 ? " on" : "");
+      }
 
-      $("signIn").addEventListener("click", async () => {
+      async function authCall(payload, token) {
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
+        try {
+          const res = await fetch(AUTH_FN, { method: "POST", headers, body: JSON.stringify(payload) });
+          const body = await res.json().catch(() => null);
+          return { status: res.status, body: body || {} };
+        } catch (err) {
+          return { status: 0, body: { ok: false, message: "مش قادرين نوصل للسيرفر. اتأكد من النت وجرب تاني." } };
+        }
+      }
+
+      async function signInStart() {
         gateMsg("");
-        const email = ($("email").value || "").trim();
+        const email = ($("email").value || "").trim().toLowerCase();
         const password = $("password").value || "";
         if (!email || !password) {
           gateMsg("اكتب الإيميل والباسورد.", "err");
@@ -281,22 +387,119 @@
         }
         const btn = $("signIn");
         btn.disabled = true;
-        try {
-          const { error } = await supabase.auth.signInWithPassword({ email, password });
-          if (error) throw error;
+        btn.textContent = "بنشوف…";
+        const r = await authCall({ action: "start", email, password });
+        btn.disabled = false;
+        btn.textContent = "تسجيل الدخول";
+
+        if (r.body.ok) {
+          pendingEmail = email;
           $("password").value = "";
-        } catch (err) {
-          gateMsg("تسجيل الدخول فشل: " + ((err && err.message) || "خطأ غير معروف"), "err");
-        } finally {
-          btn.disabled = false;
+          $("code").value = "";
+          showStep(2);
+          $("codeHint").textContent =
+            "بعتنالك على " + (r.body.masked || email) + " رسالة فيها كود ٦ أرقام ولينك. " +
+            "اكتب الكود هنا، أو افتح اللينك من الإيميل على الجهاز ده.";
+          $("code").focus();
+          return;
         }
-      });
+        gateMsg(r.body.message || "تسجيل الدخول فشل. جرب تاني.", "err");
+      }
 
-      $("password").addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") $("signIn").click();
-      });
+      async function verifyCode() {
+        gateMsg("");
+        const code = ($("code").value || "").replace(/\D/g, "");
+        if (code.length < 6) {
+          gateMsg("الكود ٦ أرقام.", "err");
+          return;
+        }
+        const btn = $("verifyCode");
+        btn.disabled = true;
+        btn.textContent = "بنتأكد…";
+        const r = await authCall({ action: "verify", email: pendingEmail, code });
+        btn.disabled = false;
+        btn.textContent = "تأكيد الكود";
+        if (!r.body.ok) {
+          gateMsg(r.body.message || "الكود غلط.", "err");
+          return;
+        }
+        await supabase.auth.setSession({
+          access_token: r.body.session.access_token,
+          refresh_token: r.body.session.refresh_token,
+        });
+        await enterPanel();
+      }
 
-      $("signOut").addEventListener("click", () => supabase.auth.signOut().catch(() => {}));
+      async function hasAccess() {
+        try {
+          const { data, error } = await supabase.rpc("session_live");
+          return !error && data === true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      async function enterPanel() {
+        if (!(await hasAccess())) {
+          await signOut("الجلسة دي مش مفتوحة للدخول. سجّل دخول تاني.");
+          return;
+        }
+        signedIn = true;
+        gate.hidden = true;
+        panel.hidden = false;
+        const { data } = await supabase.auth.getSession();
+        $("who").textContent = (data && data.session && data.session.user && data.session.user.email) || "";
+        gateMsg("");
+        showStep(1);
+        await loadOrders();
+      }
+
+      function showGate(text) {
+        signedIn = false;
+        panel.hidden = true;
+        gate.hidden = false;
+        devices.hidden = true;
+        showStep(1);
+        if (text) gateMsg(text, "err");
+      }
+
+      async function signOut(text) {
+        try { await supabase.auth.signOut(); } catch (err) { /* already gone */ }
+        try { sessionStorage.clear(); } catch (err) { /* private mode */ }
+        showGate(text || "");
+      }
+
+      // The emailed link lands here holding a session: open access only if the
+      // password step happened a few minutes ago on the server.
+      async function attachLinkSession() {
+        const { data } = await supabase.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) return false;
+        const r = await authCall({ action: "attach" }, token);
+        if (r.body.ok) return true;
+        await signOut(r.body.message || "اللينك ده مش صالح.");
+        return false;
+      }
+
+      $("signIn").addEventListener("click", signInStart);
+      $("verifyCode").addEventListener("click", verifyCode);
+      $("code").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("verifyCode").click(); });
+      $("password").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("signIn").click(); });
+      $("backToPass").addEventListener("click", () => {
+        pendingEmail = "";
+        $("code").value = "";
+        gateMsg("");
+        showStep(1);
+        $("email").focus();
+      });
+      $("resendCode").addEventListener("click", () => {
+        if (!pendingEmail) { showStep(1); return; }
+        $("email").value = pendingEmail;
+        $("password").focus();
+        gateMsg("اكتب الباسورد تاني وهنبعتلك كود جديد.", "ok");
+        showStep(1);
+      });
+      $("signOut").addEventListener("click", () => signOut(""));
 
       $("lbClose").addEventListener("click", hidePhoto);
       $("lightbox").addEventListener("click", (ev) => {
@@ -304,29 +507,6 @@
       });
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") hidePhoto();
-      });
-
-      supabase.auth.onAuthStateChange(async (_event, session) => {
-        const user = session && session.user;
-        if (!user) {
-          panel.hidden = true;
-          gate.hidden = false;
-          $("who").textContent = "";
-          return;
-        }
-        const email = (user.email || "").toLowerCase();
-        if (email !== OWNER_EMAIL) {
-          gate.hidden = false;
-          panel.hidden = true;
-          $("who").textContent = email;
-          gateMsg("الحساب " + email + " مش مسموح له بالصفحة دي. سجّل خروج وجرّب الحساب الصح.", "err");
-          return;
-        }
-        gate.hidden = true;
-        panel.hidden = false;
-        $("who").textContent = email;
-        gateMsg("");
-        await loadOrders();
       });
 
       // ---------- orders ----------
@@ -952,6 +1132,190 @@
 
         return new Blob(parts, { type: "application/pdf" });
       }
+
+      // ---------- devices: the authenticator gate ----------
+      // The devices table answers only an aal2 session, so this screen cannot be
+      // opened with the email code alone.
+
+      const DEVICE_LABEL = {
+        android: "أندرويد",
+        iphone: "آيفون",
+        ipad: "آيباد",
+        tablet: "تابلت",
+        phone: "موبايل",
+        desktop: "كمبيوتر",
+      };
+
+      let enrollFactorId = null;
+
+      function jwtOf(token) {
+        try {
+          const part = String(token || "").split(".")[1] || "";
+          const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+          return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+        } catch (err) {
+          return {};
+        }
+      }
+
+      async function currentSessionId() {
+        const { data } = await supabase.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        return token ? jwtOf(token).session_id || "" : "";
+      }
+
+      async function openDevices() {
+        $("devices").hidden = false;
+        mfaMsg("");
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal && aal.currentLevel === "aal2") {
+          $("mfaGate").hidden = true;
+          await loadDevices();
+          return;
+        }
+        $("mfaGate").hidden = false;
+        const { data: list } = await supabase.auth.mfa.listFactors();
+        const verified = ((list && list.totp) || []).filter((f) => f.status === "verified");
+        if (verified.length) {
+          enrollFactorId = verified[0].id;
+          $("enrollBox").hidden = true;
+          $("mfaHint").textContent =
+            "الأجهزة محتاجة كود من تطبيق المصادقة. افتح البرنامج واكتب الـ٦ أرقام اللي بيظهرلك دلوقتي.";
+          $("totpCode").focus();
+        } else {
+          await startEnroll();
+        }
+      }
+
+      async function startEnroll() {
+        const { data: list } = await supabase.auth.mfa.listFactors();
+        for (const f of (list && list.all) || []) {
+          if (f.factor_type === "totp" && f.status !== "verified") {
+            try { await supabase.auth.mfa.unenroll({ factorId: f.id }); } catch (err) { /* already gone */ }
+          }
+        }
+        const { data, error } = await supabase.auth.mfa.enroll({
+          factorType: "totp",
+          friendlyName: "OVERPRINT admin",
+        });
+        if (error || !data || !data.totp) {
+          mfaMsg("مش قادرين نجهّز تطبيق المصادقة دلوقتي: " + ((error && error.message) || "خطأ"), "err");
+          return;
+        }
+        enrollFactorId = data.id;
+        $("qrImg").src = data.totp.qr_code;
+        $("qrSecret").textContent = data.totp.secret;
+        $("enrollBox").hidden = false;
+        $("mfaHint").textContent =
+          "مرة واحدة بس: امسح الكود بتطبيق المصادقة (مايكروسوفت أوثنتيكيتر)، وبعدين اكتب الـ٦ أرقام اللي هيظهرلك.";
+        $("totpCode").focus();
+      }
+
+      async function submitTotp() {
+        mfaMsg("");
+        const code = ($("totpCode").value || "").replace(/\D/g, "");
+        if (code.length !== 6) { mfaMsg("اكتب الـ٦ أرقام.", "err"); return; }
+        if (!enrollFactorId) { mfaMsg("ابدأ التجهيز من الأول.", "err"); return; }
+        const btn = $("totpSubmit");
+        btn.disabled = true;
+        btn.textContent = "بنتأكد…";
+        const ch = await supabase.auth.mfa.challenge({ factorId: enrollFactorId });
+        if (ch.error || !ch.data) {
+          btn.disabled = false;
+          btn.textContent = "تأكيد";
+          mfaMsg("مش قادرين نبدأ التحقق: " + ((ch.error && ch.error.message) || "خطأ"), "err");
+          return;
+        }
+        const v = await supabase.auth.mfa.verify({
+          factorId: enrollFactorId,
+          challengeId: ch.data.id,
+          code,
+        });
+        btn.disabled = false;
+        btn.textContent = "تأكيد";
+        if (v.error) {
+          mfaMsg("الكود غلط. جرّب الكود اللي ظاهر دلوقتي في التطبيق.", "err");
+          return;
+        }
+        $("totpCode").value = "";
+        $("mfaGate").hidden = true;
+        await loadDevices();
+      }
+
+      async function loadDevices() {
+        $("devList").innerHTML = '<div class="empty"><span class="spin"></span> بنجيب الأجهزة…</div>';
+        const { data, error } = await supabase
+          .from("admin_devices")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(40);
+        if (error) {
+          $("devList").innerHTML = "";
+          mfaMsg("مش قادرين نجيب قايمة الأجهزة: " + error.message, "err");
+          return;
+        }
+        const mine = await currentSessionId();
+        if (!data || !data.length) {
+          $("devList").innerHTML = '<div class="empty">مفيش أجهزة مسجلة لسه.</div>';
+          return;
+        }
+        $("devList").innerHTML = data.map((d) => deviceHtml(d, mine)).join("");
+        $("devList").querySelectorAll("button[data-revoke]").forEach((b) => {
+          b.addEventListener("click", () => revokeDevice(b.getAttribute("data-revoke"), b));
+        });
+      }
+
+      function deviceHtml(d, mine) {
+        const isMine = d.session_id === mine;
+        const off = !!d.revoked_at;
+        const where = [d.city, d.country].filter(Boolean).join(", ") || "مكان غير معروف";
+        const agent = [DEVICE_LABEL[d.device] || d.device || "جهاز", d.browser, d.os].filter(Boolean).join(" · ");
+        const tag = off ? "مقفول" : isMine ? "الجهاز الحالي" : "مفتوح";
+        return (
+          '<article class="dev' + (isMine && !off ? " now" : "") + '">' +
+          '<div class="dev-head"><span class="dev-title">' + esc(agent) + "</span>" +
+          '<span class="dev-tag' + (off ? " off" : "") + '">' + tag + "</span></div>" +
+          '<div class="dev-row"><b>الدخول:</b> ' + esc(when(d.created_at)) + "</div>" +
+          '<div class="dev-row"><b>الـIP:</b> <span dir="ltr">' + esc(d.ip || "—") + "</span></div>" +
+          '<div class="dev-row"><b>المكان:</b> ' + esc(where) + (d.isp ? " · " + esc(d.isp) : "") + "</div>" +
+          (!off && !isMine
+            ? '<div class="dev-acts"><button data-revoke="' + esc(d.session_id) + '">اقفل الجهاز ده</button></div>'
+            : "") +
+          "</article>"
+        );
+      }
+
+      async function revokeDevice(sessionId, btn) {
+        if (!window.confirm("تقفل الجهاز ده؟ هيخرج من الصفحة على طول.")) return;
+        const { data } = await supabase.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        btn.disabled = true;
+        const r = await authCall({ action: "revoke", session_id: sessionId }, token);
+        if (!r.body.ok) {
+          btn.disabled = false;
+          mfaMsg(r.body.message || "مش قادرين نقفل الجهاز.", "err");
+          return;
+        }
+        await loadDevices();
+      }
+
+      $("devicesBtn").addEventListener("click", openDevices);
+      $("devicesClose").addEventListener("click", () => { $("devices").hidden = true; });
+      $("totpSubmit").addEventListener("click", submitTotp);
+      $("totpCode").addEventListener("keydown", (ev) => { if (ev.key === "Enter") submitTotp(); });
+
+      // ---------- boot ----------
+      (async function boot() {
+        const { data } = await supabase.auth.getSession();
+        const session = data && data.session;
+        if (!session) { showGate(""); return; }
+        if (cameFromEmailLink && !(await attachLinkSession())) return;
+        if (!(await hasAccess())) {
+          await signOut("الجلسة دي مش مفتوحة للدخول. سجّل دخول تاني.");
+          return;
+        }
+        await enterPanel();
+      })();
 
       $("refresh").addEventListener("click", () => {
         panelMsg("");
