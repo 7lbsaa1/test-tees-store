@@ -370,6 +370,17 @@ function brandOf(model) {
   return "";
 }
 
+// realme's code says nothing on its own. Only codes confirmed against the
+// maker's own model numbers are mapped here; every other code keeps its code.
+const REALME_MODELS = {
+  RMX3840: "12 Pro+ 5G",
+  RMX3842: "12 Pro 5G",
+};
+
+function realmeName(model) {
+  return REALME_MODELS[String(model || "").toUpperCase()] || "";
+}
+
 function samsungName(model) {
   const code = String(model || "").toUpperCase();
   if (code.indexOf("SM-") !== 0) return "";
@@ -382,6 +393,8 @@ function androidLabel(model) {
   const brand = brandOf(raw);
   const nice = samsungName(raw);
   if (nice) return { label: (brand || "SAMSUNG") + " " + nice, brand: brand || "SAMSUNG" };
+  const realme = brand === "realme" ? realmeName(raw) : "";
+  if (realme) return { label: "realme " + realme, brand: "realme" };
   if (brand && raw.toLowerCase().indexOf(brand.toLowerCase()) < 0) {
     return { label: brand + " " + raw, brand: brand };
   }

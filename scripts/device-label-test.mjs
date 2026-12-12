@@ -66,6 +66,18 @@ const cases = [
     expect: { label: "SAMSUNG Galaxy A53", browser: "Samsung Internet", browserVersion: "23", source: "client", approx: false },
   },
   {
+    name: "His phone: realme 12 Pro, model code mapped to its name",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "16.0.0", model: "RMX3842", brands: "Chromium 154, Google Chrome 154", touch: 5, screen: "360x804" },
+    expect: { label: "realme 12 Pro 5G", brand: "realme", model: "RMX3842", source: "client", approx: false, modelHidden: false },
+  },
+  {
+    name: "A realme code with no confirmed name keeps its code",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "14.0.0", model: "RMX3999", brands: "Chromium 154, Google Chrome 154" },
+    expect: { label: "realme RMX3999", brand: "realme", model: "RMX3999" },
+  },
+  {
     name: "Pixel 7 with hints",
     ua: UA.pixel,
     hints: { platform: "Android", platformVersion: "14.0.0", model: "Pixel 7", touch: 5 },
