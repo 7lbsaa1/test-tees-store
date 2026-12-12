@@ -182,6 +182,13 @@ const maskEmail = (email: string) => {
   return `${name.slice(0, 2)}${"*".repeat(Math.max(2, name.length - 2))}@${domain}`;
 };
 
+// One answer for every failed first step: a wrong password, a wrong email and
+// an unknown account all read exactly the same, so nothing leaks by difference.
+const badCredentials = (remaining: number) =>
+  "الإيميل أو الباسورد غلط." +
+  (remaining > 0 ? ` فاضل ${remaining} محاولات قبل القفل.` : "") +
+  " خد بالك: المحاولات الغلط المتكررة هتقفل الحساب مؤقتاً.";
+
 const lockedBody = (seconds: number, level: number) => {
   const mins = Math.max(1, Math.ceil(seconds / 60));
   return {
@@ -294,15 +301,13 @@ async function start(req: Request, email: string, password: string) {
   }
 
   if (!(await adminExists(email))) {
-    // Same answer and same counting as a wrong password: nothing to learn here.
+    // An account that is not an admin costs the same time and says the same
+    // thing as a wrong password.
+    await new Promise((r) => setTimeout(r, 350));
     const f = await fail(`email:${email}`, PASSWORD_LIMIT);
     if (f.locked > 0) return json(lockedBody(f.locked, f.level), 423, req);
     const left = Math.max(0, PASSWORD_LIMIT - (await failCount(`email:${email}`)));
-    return json(
-      { ok: false, error: "bad_credentials", remaining: left, message: "الإيميل أو الباسورد غلط." },
-      401,
-      req,
-    );
+    return json({ ok: false, error: "bad_credentials", remaining: left, message: badCredentials(left) }, 401, req);
   }
 
   const tokenRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
@@ -316,19 +321,7 @@ async function start(req: Request, email: string, password: string) {
     await fail(ipKey, IP_LIMIT);
     if (f.locked > 0) return json(lockedBody(f.locked, f.level), 423, req);
     const left = Math.max(0, PASSWORD_LIMIT - (await failCount(`email:${email}`)));
-    return json(
-      {
-        ok: false,
-        error: "bad_credentials",
-        remaining: left,
-        message:
-          left > 0
-            ? `الإيميل أو الباسورد غلط. فاضل ${left} محاولات قبل القفل.`
-            : "الإيميل أو الباسورد غلط.",
-      },
-      401,
-      req,
-    );
+    return json({ ok: false, error: "bad_credentials", remaining: left, message: badCredentials(left) }, 401, req);
   }
 
   // The password was right. That session is not the login: throw it away so a
