@@ -31,6 +31,13 @@ const UA = {
   ipadDesktop: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
   macChrome: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   winChrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  // The reduced Chrome on Android user agent: no model, no version, only "K".
+  chromeReduced: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36",
+  telegramAndroid: "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36",
+  telegramNamed: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Telegram/10.2.1",
+  facebookAndroid: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 [FBAN/FB4A;FBAV/460.0.0.0;FBBV/587123456;]",
+  instagramIphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 320.0.0.35.101",
+  whatsappAndroid: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 WhatsApp/2.24.25.8",
 };
 
 const cases = [
@@ -117,6 +124,68 @@ const cases = [
     ua: UA.samsung,
     hints: { platform: "Android", model: "<img src=x onerror=alert(1)>", touch: 5 },
     expect: { label: "SAMSUNG Galaxy A10", model: "SM-A105F" },
+  },
+  {
+    name: "His phone: reduced Android user agent, hints give the system but no model",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "16.0.0", model: "", brands: "Chromium 146, Google Chrome 146", touch: 5, screen: "360x804" },
+    expect: { label: "Android 16", model: "", modelHidden: true, inapp: "", source: "approx", approx: true, platformVersion: "16" },
+  },
+  {
+    name: "Chrome on Android that does answer the model",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "16.0.0", model: "SM-A105F", brands: "Chromium 146, Google Chrome 146", touch: 5 },
+    expect: { label: "SAMSUNG Galaxy A10", model: "SM-A105F", modelHidden: false, inapp: "", source: "client", approx: false },
+  },
+  {
+    // Telegram on Android shows a plain WebView window and names no app, so the
+    // row can only say "an app's browser". A UA that names the app is below.
+    name: "An app window that names no app (plain Android WebView)",
+    ua: UA.telegramAndroid,
+    hints: { platform: "Android", platformVersion: "14.0.0", model: "", brands: "Chromium 131", touch: 5 },
+    expect: { label: "Android 14", inapp: "webview", inappName: "متصفح تطبيق", webview: true, modelHidden: true },
+  },
+  {
+    name: "App window that names itself in the user agent",
+    ua: UA.telegramNamed,
+    hints: { platform: "Android", platformVersion: "13.0.0", model: "", touch: 5 },
+    expect: { label: "Android 13", inapp: "telegram", webview: false, modelHidden: true },
+  },
+  {
+    name: "Chrome-dressed app window: Chromium brand alone gives it away",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "15.0.0", model: "", brands: "Chromium 146", touch: 5 },
+    expect: { label: "Android 15", inapp: "webview", inappName: "متصفح تطبيق", modelHidden: true },
+  },
+  {
+    name: "Facebook in-app browser",
+    ua: UA.facebookAndroid,
+    hints: { platform: "Android", platformVersion: "14.0.0", model: "", brands: "Chromium 131, Google Chrome 131" },
+    expect: { label: "Android 14", inapp: "facebook", inappName: "فيسبوك", modelHidden: true },
+  },
+  {
+    name: "Instagram in-app browser on an iPhone",
+    ua: UA.instagramIphone,
+    hints: { touch: 5 },
+    expect: { label: "iPhone", inapp: "instagram", inappName: "إنستجرام", modelHidden: false },
+  },
+  {
+    name: "WhatsApp in-app browser",
+    ua: UA.whatsappAndroid,
+    hints: { platform: "Android", platformVersion: "13.0.0", model: "" },
+    expect: { label: "Android 13", inapp: "whatsapp", modelHidden: true },
+  },
+  {
+    name: "Android tablet form factor",
+    ua: UA.chromeReduced,
+    hints: { platform: "Android", platformVersion: "14.0.0", model: "", formFactors: ["Tablet"], brands: "Chromium 146, Google Chrome 146" },
+    expect: { label: "Android tablet 14", device: "tablet", modelHidden: true },
+  },
+  {
+    name: "Samsung Internet still gives the model in the user agent",
+    ua: UA.samsungInternet,
+    hints: { platform: "Android", platformVersion: "13.0.0", model: "", brands: "Chromium 115, Google Chrome 115, Samsung Internet 23" },
+    expect: { label: "SAMSUNG Galaxy A53", model: "SM-A536B", inapp: "", modelHidden: false, source: "ua" },
   },
   {
     name: "Nothing usable at all",

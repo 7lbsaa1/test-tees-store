@@ -14,6 +14,11 @@
 //   delete_device : drops a signed-out device's row for good, so the list does
 //            not keep growing with old phones.
 //
+// Every row is named from what the device itself reports (see the device-label
+// block below): the model code the browser gives up, the app whose browser
+// window it is when that window hides the model, and the system version when
+// there is nothing better.
+//
 // The service role key stays here. The browser only ever holds the anon key.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -49,6 +54,9 @@ const json = (body: unknown, status = 200, req: Request) =>
     headers: {
       "content-type": "application/json",
       "cache-control": "no-store",
+      // Best effort: a browser that honours this sends the same facts as
+      // headers on its next call to this function.
+      "accept-ch": "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version",
       ...corsHeaders(req),
     },
   });
@@ -237,11 +245,15 @@ function cleanText(value, max) {
     .slice(0, max);
 }
 
-// A model is shown on the page, so only plain characters get through.
+// A model is shown on the page, so only plain characters get through. The
+// letters and digits are not limited to Latin ones: one odd character in a
+// maker's own name must not throw away the only real name we have.
 function cleanModel(value) {
-  const v = cleanText(value, 48);
-  if (!v || !/^[A-Za-z0-9 ._+()\/-]+$/.test(v)) return "";
-  return v;
+  const raw = cleanText(value, 48);
+  // Markup or an attribute-shaped string is not a model name.
+  if (!raw || /[<>"'=&]/.test(raw)) return "";
+  const v = raw.replace(/[^\p{L}\p{N} ._+()\/-]/gu, "").trim();
+  return /[\p{L}\p{N}]/u.test(v) ? v : "";
 }
 
 // Whatever the page sends is input, not fact: keep the few fields we use, cap
@@ -258,6 +270,7 @@ function cleanHints(raw) {
     bitness: cleanText(h.bitness, 8),
     brands: cleanText(h.brands, 120),
     screen: /^\d{2,5}x\d{2,5}$/.test(screen) ? screen : "",
+    formFactors: cleanText((Array.isArray(h.formFactors) ? h.formFactors.join(",") : h.formFactors), 24),
     tz: cleanText(h.tz, 40),
     lang: cleanText(h.lang, 12),
     touch: Math.min(10, Math.max(0, num(h.touch))),
@@ -399,8 +412,51 @@ function windowsVersion(ver, ua) {
   return shortVersion(ver);
 }
 
+// An app's own browser window hides the phone model on purpose: it hands over a
+// user agent that names no device, and the app's name is then the most useful
+// thing the row can say. These are the tokens the apps put in the user agent.
+const IN_APP = [
+  [/telegram/i, "telegram", "تيليجرام"],
+  [/(fbav|fban|fb_iab|fb4a)/i, "facebook", "فيسبوك"],
+  [/instagram/i, "instagram", "إنستجرام"],
+  [/whatsapp/i, "whatsapp", "واتساب"],
+  [/micromessenger/i, "wechat", "وي تشات"],
+  [/\bline\//i, "line", "لاين"],
+  [/(musical_ly|bytedancewebview|trill_)/i, "tiktok", "تيك توك"],
+  [/snapchat/i, "snapchat", "سناب شات"],
+  [/twitter/i, "x", "إكس"],
+  [/\bgsa\//i, "google", "تطبيق جوجل"],
+  [/linkedinapp/i, "linkedin", "لينكدإن"],
+  [/pinterest/i, "pinterest", "بينترست"],
+  [/discord/i, "discord", "ديسكورد"],
+  [/slack/i, "slack", "سلاك"],
+];
+
+function detectInApp(ua, hints) {
+  const s = String(ua || "");
+  for (let i = 0; i < IN_APP.length; i++) {
+    if (IN_APP[i][0].test(s)) return { key: IN_APP[i][1], name: IN_APP[i][2] };
+  }
+  // An Android WebView says so itself: "; wv" and a "Version/4.0" token.
+  if (/;\s*wv\b/i.test(s) || /version\/4\.0/i.test(s)) {
+    return { key: "webview", name: "متصفح تطبيق" };
+  }
+  // Android gives a real browser the "Google Chrome" brand. An app's window
+  // gets Chromium alone even when its user agent is dressed up as Chrome, which
+  // is the case the bare user agent cannot show.
+  const brands = String((hints && hints.brands) || "");
+  if (
+    /android/i.test(s) && brands && !/google chrome/i.test(brands) &&
+    !/samsung internet|edge|opera|firefox/i.test(brands)
+  ) {
+    return { key: "webview", name: "متصفح تطبيق" };
+  }
+  return { key: "", name: "" };
+}
+
 function describeDevice(ua, rawHints) {
   const h = cleanHints(rawHints);
+  const inapp = detectInApp(ua, h);
   const uaFam = uaFamily(ua, h.touch);
   const hFam = hintFamily(h.platform);
   // No user agent at all (a call made outside a browser): the client's own
@@ -422,11 +478,15 @@ function describeDevice(ua, rawHints) {
 
   if (family === "android") {
     const a = androidLabel(model);
+    const tablet = /tablet/i.test(h.formFactors);
     brand = a.brand;
-    label = a.label || "Android";
     platform = "Android";
     versionText = androidVersion(ver);
-    device = "android";
+    device = tablet ? "tablet" : "android";
+    // With no model code the honest name is the system and its version: that
+    // is what the browser did say, and the row explains what it withheld.
+    label = a.label ||
+      (tablet ? "Android tablet" : "Android") + (versionText ? " " + versionText : "");
     source = hintsOk && h.model ? "client" : model ? "ua" : "approx";
   } else if (family === "ios") {
     label = "iPhone";
@@ -485,6 +545,12 @@ function describeDevice(ua, rawHints) {
     arch: arch,
     screen: h.screen,
     source: source,
+    inapp: inapp.key,
+    inappName: inapp.name,
+    webview: inapp.key === "webview",
+    // Android is the one family whose whole point is the model code, so the row
+    // has to know when it is missing rather than quietly be vague.
+    modelHidden: family === "android" && !model,
     // Anything not read straight from the client's own hints is approximate:
     // the browser never names an iPhone model, and a bare user agent is a guess.
     approx: source !== "client" || family === "ios" || family === "ipados",
@@ -630,7 +696,29 @@ async function recordDevice(req: Request, email: string, session: Record<string,
   if (!sessionId) return false;
   const ip = clientIp(req);
   const ua = req.headers.get("user-agent") ?? "";
-  const agent = describeDevice(ua, hints);
+  // If the page could not read the model but the browser sent it as a client
+  // hint header, that header is the same fact from the same device.
+  const headerModel = (req.headers.get("sec-ch-ua-model") ?? "").slice(0, 64);
+  const incoming = hints && typeof hints === "object" ? { ...(hints as Record<string, unknown>) } : null;
+  if (incoming && !incoming.model && headerModel) incoming.model = headerModel;
+  const agent = describeDevice(ua, incoming);
+  // What actually arrived, so a row that could not be named can be explained
+  // later instead of guessed at.
+  const snap = cleanHints(incoming);
+  const snapshot = {
+    sent: !!incoming,
+    model: snap.model,
+    platform: snap.platform,
+    platformVersion: snap.platformVersion,
+    brands: snap.brands,
+    formFactors: snap.formFactors,
+    arch: snap.architecture,
+    screen: snap.screen,
+    tz: snap.tz,
+    lang: snap.lang,
+    touch: snap.touch,
+    header_model: headerModel,
+  };
   const where = await geo(ip);
 
   const res = await svc(`/rest/v1/admin_devices?on_conflict=session_id`, {
@@ -655,6 +743,11 @@ async function recordDevice(req: Request, email: string, session: Record<string,
       browser_version: agent.browserVersion || null,
       arch: agent.arch || null,
       screen: agent.screen || null,
+      inapp: agent.inapp || null,
+      inapp_name: agent.inappName || null,
+      webview: agent.webview,
+      model_hidden: agent.modelHidden,
+      hints: snapshot,
       city: where.city,
       region: where.region,
       country: where.country,

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Lm9szNHepan9p57tSVj4Yl9O0ALg+oKmNCR6xrTNpNY=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-ZVJ/48+HiEOPjjbqpYjXhZ+B2GZ0GVCsUGPxBGSEZho=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-GRqF4G7jIsCDdOLoMHfhpOZ3Co29xr9dbWIoeRhBBHQ=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-jYCMpPkLAmcV1p0UUjIQZhLarwn89RXc1yOZAvj3Ccc=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -131,6 +131,8 @@
       .dev-tag.off { background: #f1ece4; color: var(--muted); }
       .dev-row { font-size: .82rem; color: var(--muted); line-height: 1.9; }
       .dev-row b { color: var(--ink); font-weight: 700; }
+      .dev-note { font-size: .78rem; color: #7a5417; background: #fdf7ea; border: 1px solid #f0e2c2;
+        border-radius: .5rem; padding: .45rem .6rem; margin-top: .5rem; line-height: 1.8; }
       .qr { display: block; width: 190px; height: 190px; margin: .7rem auto; background: #fff; border: 1px solid var(--line); border-radius: .7rem; padding: .5rem; }
       .secret { direction: ltr; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem;
         background: #f4efe6; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .6rem;
@@ -405,6 +407,7 @@
                 "platformVersion",
                 "architecture",
                 "bitness",
+                "formFactors",
               ]);
               if (hi) {
                 hints.model = hi.model || "";
@@ -412,6 +415,7 @@
                 hints.platformVersion = hi.platformVersion || "";
                 hints.architecture = hi.architecture || "";
                 hints.bitness = hi.bitness || "";
+                hints.formFactors = (hi.formFactors || []).join(",");
               }
             } catch (err) { /* refused: the user agent still applies */ }
           }
@@ -1315,9 +1319,34 @@
 
       // A row written before the friendly label existed has no label: fall back
       // to what the user agent said then, exactly as the list used to read.
+      // An app's own browser window is named on the row: "inside Telegram" is
+      // what explains a row whose model code the browser refused to give.
       function deviceName(d) {
-        if (d.label) return d.label + (d.label_approx ? " (تقريبي)" : "");
-        return [DEVICE_LABEL[d.device] || d.device || "جهاز", d.browser, d.os].filter(Boolean).join(" · ");
+        const base = d.label
+          ? d.label
+          : [DEVICE_LABEL[d.device] || d.device || "جهاز", d.browser, d.os].filter(Boolean).join(" · ");
+        const app = d.inapp_name && d.label ? " · " + d.inapp_name : "";
+        const approx = d.label_approx && !deviceNote(d) ? " (تقريبي)" : "";
+        return base + app + approx;
+      }
+
+      // Why a row is not sharper. An app's window hides the model on purpose,
+      // Apple never gives one to any browser, and Chrome on Android does answer
+      // it: say which case this is instead of leaving a bare "(تقريبي)".
+      function deviceNote(d) {
+        if (d.inapp) {
+          const inside = d.inapp === "webview"
+            ? "متصفح جوه تطبيق (مش كروم)"
+            : "متصفح " + (d.inapp_name || "التطبيق") + " الداخلي";
+          return "انت دخلت من " + inside + "، وده بيخفي موديل الموبايل. افتح اللينك في كروم (Chrome) على الموبايل عشان يتسجل اسم الجهاز الحقيقي.";
+        }
+        if (d.platform === "Android" && !d.model) {
+          return "المتصفح مش بيقول موديل الموبايل. افتح الصفحة في كروم (Chrome) على الموبايل: كروم بيقول الموديل، والاسم هيتسجل لوحده.";
+        }
+        if (d.platform === "iOS" || d.platform === "iPadOS") {
+          return "آبل مش بتقول موديل الجهاز لأي متصفح، فالاسم عام.";
+        }
+        return "";
       }
 
       // The rest of what the machine told us: browser, system, model code, chip,
@@ -1339,12 +1368,14 @@
         const where = [d.city, d.country].filter(Boolean).join(", ") || "مكان غير معروف";
         const name = deviceName(d);
         const details = deviceDetails(d);
+        const note = deviceNote(d);
         const tag = off ? "مقفول" : isMine ? "الجهاز الحالي" : "مفتوح";
         return (
           '<article class="dev' + (isMine && !off ? " now" : "") + '">' +
           '<div class="dev-head"><span class="dev-title">' + esc(name) + "</span>" +
           '<span class="dev-tag' + (off ? " off" : "") + '">' + tag + "</span></div>" +
           (details ? '<div class="dev-row"><b>الجهاز:</b> <span dir="ltr">' + esc(details) + "</span></div>" : "") +
+          (note ? '<div class="dev-note">' + esc(note) + "</div>" : "") +
           '<div class="dev-row"><b>الدخول:</b> ' + esc(when(d.created_at)) + "</div>" +
           '<div class="dev-row"><b>الـIP:</b> <span dir="ltr">' + esc(d.ip || "—") + "</span></div>" +
           '<div class="dev-row"><b>المكان:</b> ' + esc(where) + (d.isp ? " · " + esc(d.isp) : "") + "</div>" +

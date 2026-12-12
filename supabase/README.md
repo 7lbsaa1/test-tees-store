@@ -108,9 +108,32 @@ for model, platform and platformVersion; the user agent as the fallback) and
   the old wording; nothing already stored is rewritten.
 - `node scripts/device-label-test.mjs` runs the label rules over sample user
   agents and `userAgentData` payloads (Samsung Android, iPhone, iPad, Mac,
-  Windows, and a client that lies about its platform). The rules live in the
-  edge function, so the script slices that block out rather than keeping a
-  second copy.
+  Windows, the reduced Chrome-on-Android user agent, and a client that lies
+  about its platform). The rules live in the edge function, so the script
+  slices that block out rather than keeping a second copy.
+
+### When the browser will not name the phone
+
+Chrome on Android answers the model code through
+`getHighEntropyValues(["model"])` even though its user agent says only
+`Android 10; K`. Two other cases cannot be named that way, and a row now says
+which one it is instead of a bare `(تقريبي)`:
+
+- **An app's own browser window.** Telegram, Facebook, Instagram, WhatsApp and
+  any Android WebView hand over a user agent with no model and an empty model
+  hint. `admin-login` reads the app from the user agent (`; wv`, `FBAN`,
+  `Instagram`, `WhatsApp`, `Telegram`, …) and from the `Sec-CH-UA` brands: an
+  Android browser carries the `Google Chrome` brand, an app's window carries
+  `Chromium` alone. The row shows the app's name (`Android 14 · تيليجرام`) and
+  the page says to open the link in Chrome.
+- **Android with no model at all.** The row reads `Android 16` and the page
+  explains that the browser did not give a model.
+
+`admin_devices` keeps `inapp`, `inapp_name`, `webview`, `model_hidden` and a
+sanitized `hints` snapshot (what the page actually sent), so a row that could
+not be named can be explained from the device's own report rather than guessed
+at. Migration `0005_device_inapp.sql` adds them; rows recorded before it keep
+nulls and read as they did.
 
 Five wrong passwords lock the account for 15 minutes; the next five lock it for
 an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`
