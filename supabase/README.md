@@ -66,3 +66,23 @@ Set in the Supabase dashboard under Edge Functions → Secrets, never in this re
 - Inside the database: `select payload from private.orders_snapshots order by taken_at desc limit 1;`
 - Off-site: `SUPABASE_DB_URL='postgresql://...' ./scripts/backup-orders.sh`, then
   `gunzip -c overprint-orders-*.sql.gz | psql "$SUPABASE_DB_URL"`.
+
+## Admin login (two steps)
+
+`functions/admin-login/index.ts` is the only door to `/admin.html`. It is
+deployed with `verify_jwt` **off** because it runs before there is a session.
+
+- `start` takes email + password, counts wrong passwords itself (so the lockout
+  cannot be skipped by calling the auth server directly), throws away the
+  session the password creates, and sends the second step to the email on
+  `public.admins`.
+- `verify` takes the one-time code, `attach` accepts the session an emailed
+  sign-in link brings back. Both write the device row, and only a session with
+  a live device row may read orders.
+- `revoke` closes one device row from the devices view, which needs an `aal2`
+  session (authenticator app code).
+
+Five wrong passwords lock the account for 15 minutes; the next five lock it for
+an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`
+
+A second admin is one row: `insert into public.admins (email) values ('someone@example.com');`
