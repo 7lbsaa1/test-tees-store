@@ -98,33 +98,399 @@ function isPrivateIp(ip: string): boolean {
   );
 }
 
-function parseAgent(ua: string): { device: string; browser: string; os: string } {
-  const s = ua.toLowerCase();
-  let os = "";
-  if (/windows nt/.test(s)) os = "Windows";
-  else if (/android/.test(s)) os = "Android";
-  else if (/iphone|ipod/.test(s)) os = "iOS";
-  else if (/ipad/.test(s)) os = "iPadOS";
-  else if (/mac os x|macintosh/.test(s)) os = "macOS";
-  else if (/cros/.test(s)) os = "ChromeOS";
-  else if (/linux/.test(s)) os = "Linux";
+// ---------- device names ----------
+// ==== device-label:start ====
+// The devices list has to name the machine, so this block turns what the page
+// sent (navigator.userAgentData and its high-entropy values) plus the user
+// agent into a label like "SAMSUNG Galaxy A10". Plain JS with no runtime APIs,
+// because scripts/device-label-test.mjs slices this block out and runs it under
+// node. Nothing is guessed on the server: a hint the user agent contradicts is
+// dropped, and a label built from the user agent alone says it is approximate.
 
-  let device = "desktop";
-  if (/ipad/.test(s) || (/android/.test(s) && !/mobile/.test(s))) device = "tablet";
-  else if (/iphone|ipod/.test(s)) device = "iphone";
-  else if (/android/.test(s) && /mobile/.test(s)) device = "android";
-  else if (/mobile/.test(s)) device = "phone";
+// Samsung model codes, keyed by the first seven characters (the letters after
+// that are the market variant: SM-A105F, SM-A105G, SM-A105M are all the A10).
+const SAMSUNG_MODELS = {
+  "SM-A105": "Galaxy A10",
+  "SM-A115": "Galaxy A11",
+  "SM-A125": "Galaxy A12",
+  "SM-A135": "Galaxy A13",
+  "SM-A145": "Galaxy A14",
+  "SM-A155": "Galaxy A15",
+  "SM-A165": "Galaxy A16",
+  "SM-A205": "Galaxy A20",
+  "SM-A207": "Galaxy A20s",
+  "SM-A217": "Galaxy A21s",
+  "SM-A225": "Galaxy A22",
+  "SM-A226": "Galaxy A22 5G",
+  "SM-A235": "Galaxy A23",
+  "SM-A236": "Galaxy A23 5G",
+  "SM-A245": "Galaxy A24",
+  "SM-A255": "Galaxy A25",
+  "SM-A305": "Galaxy A30",
+  "SM-A307": "Galaxy A30s",
+  "SM-A315": "Galaxy A31",
+  "SM-A325": "Galaxy A32",
+  "SM-A326": "Galaxy A32 5G",
+  "SM-A335": "Galaxy A33",
+  "SM-A346": "Galaxy A34",
+  "SM-A356": "Galaxy A35",
+  "SM-A505": "Galaxy A50",
+  "SM-A507": "Galaxy A50s",
+  "SM-A515": "Galaxy A51",
+  "SM-A516": "Galaxy A51 5G",
+  "SM-A525": "Galaxy A52",
+  "SM-A526": "Galaxy A52 5G",
+  "SM-A528": "Galaxy A52s",
+  "SM-A536": "Galaxy A53",
+  "SM-A546": "Galaxy A54",
+  "SM-A556": "Galaxy A55",
+  "SM-A705": "Galaxy A70",
+  "SM-A707": "Galaxy A70s",
+  "SM-A715": "Galaxy A71",
+  "SM-A716": "Galaxy A71 5G",
+  "SM-A725": "Galaxy A72",
+  "SM-A736": "Galaxy A73",
+  "SM-F700": "Galaxy Z Flip",
+  "SM-F707": "Galaxy Z Flip 5G",
+  "SM-F711": "Galaxy Z Flip3",
+  "SM-F721": "Galaxy Z Flip4",
+  "SM-F731": "Galaxy Z Flip5",
+  "SM-F741": "Galaxy Z Flip6",
+  "SM-F900": "Galaxy Fold",
+  "SM-F916": "Galaxy Z Fold2",
+  "SM-F926": "Galaxy Z Fold3",
+  "SM-F936": "Galaxy Z Fold4",
+  "SM-F946": "Galaxy Z Fold5",
+  "SM-F956": "Galaxy Z Fold6",
+  "SM-G780": "Galaxy S20 FE",
+  "SM-G781": "Galaxy S20 FE 5G",
+  "SM-G950": "Galaxy S8",
+  "SM-G955": "Galaxy S8+",
+  "SM-G960": "Galaxy S9",
+  "SM-G965": "Galaxy S9+",
+  "SM-G970": "Galaxy S10e",
+  "SM-G973": "Galaxy S10",
+  "SM-G975": "Galaxy S10+",
+  "SM-G980": "Galaxy S20",
+  "SM-G981": "Galaxy S20 5G",
+  "SM-G985": "Galaxy S20+",
+  "SM-G986": "Galaxy S20+ 5G",
+  "SM-G988": "Galaxy S20 Ultra",
+  "SM-G991": "Galaxy S21",
+  "SM-G996": "Galaxy S21+",
+  "SM-G998": "Galaxy S21 Ultra",
+  "SM-M105": "Galaxy M10",
+  "SM-M205": "Galaxy M20",
+  "SM-M305": "Galaxy M30",
+  "SM-M315": "Galaxy M31",
+  "SM-M325": "Galaxy M32",
+  "SM-M515": "Galaxy M51",
+  "SM-N950": "Galaxy Note8",
+  "SM-N960": "Galaxy Note9",
+  "SM-N970": "Galaxy Note10",
+  "SM-N975": "Galaxy Note10+",
+  "SM-N980": "Galaxy Note20",
+  "SM-N986": "Galaxy Note20 Ultra",
+  "SM-S901": "Galaxy S22",
+  "SM-S906": "Galaxy S22+",
+  "SM-S908": "Galaxy S22 Ultra",
+  "SM-S911": "Galaxy S23",
+  "SM-S916": "Galaxy S23+",
+  "SM-S918": "Galaxy S23 Ultra",
+  "SM-S921": "Galaxy S24",
+  "SM-S926": "Galaxy S24+",
+  "SM-S928": "Galaxy S24 Ultra",
+  "SM-S931": "Galaxy S25",
+  "SM-S936": "Galaxy S25+",
+  "SM-S938": "Galaxy S25 Ultra",
+};
 
-  let browser = "";
-  if (/edg\//.test(s)) browser = "Edge";
-  else if (/opr\/|opera/.test(s)) browser = "Opera";
-  else if (/samsungbrowser/.test(s)) browser = "Samsung Internet";
-  else if (/firefox|fxios/.test(s)) browser = "Firefox";
-  else if (/chrome|crios/.test(s)) browser = "Chrome";
-  else if (/safari/.test(s)) browser = "Safari";
+// Android makers name their phones in codes. The brand is only a prefix on the
+// label; the model code itself is always kept beside it.
+const DEVICE_BRANDS = [
+  [/^SM-[A-Z0-9]/, "SAMSUNG"],
+  [/^(GT-|SCH-|SGH-)/, "SAMSUNG"],
+  [/^Pixel/, "Google"],
+  [/^(Redmi|POCO|Mi |MI )/i, "Xiaomi"],
+  [/^(M|2)\d{3}[A-Z0-9]{4,}$/, "Xiaomi"],
+  [/^CPH\d/, "OPPO"],
+  [/^RMX\d/, "realme"],
+  [/^V\d{4}/, "vivo"],
+  [/^(ONEPLUS|IN\d{4}|LE\d{4}|NE\d{4})/, "OnePlus"],
+  [/^(XT\d|Moto)/i, "Motorola"],
+  [/^(ANE|ELS|ELE|VOG|CLT|JNY|MAR|NOH|NOP|LIO|LNA)-/, "HUAWEI"],
+  [/^HUAWEI/i, "HUAWEI"],
+  [/^Infinix/i, "Infinix"],
+  [/^TECNO/i, "TECNO"],
+  [/^itel/i, "itel"],
+  [/^Nokia/i, "Nokia"],
+  [/^(Sony|XQ-)/i, "Sony"],
+  [/^ASUS/i, "ASUS"],
+];
 
-  return { device, browser, os };
+function cleanText(value, max) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 }
+
+// A model is shown on the page, so only plain characters get through.
+function cleanModel(value) {
+  const v = cleanText(value, 48);
+  if (!v || !/^[A-Za-z0-9 ._+()\/-]+$/.test(v)) return "";
+  return v;
+}
+
+// Whatever the page sends is input, not fact: keep the few fields we use, cap
+// their length, and drop anything that is not a string or a small number.
+function cleanHints(raw) {
+  const h = raw && typeof raw === "object" ? raw : {};
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const screen = cleanText(h.screen, 12);
+  return {
+    model: cleanModel(h.model),
+    platform: cleanText(h.platform, 24),
+    platformVersion: cleanText(h.platformVersion, 24).replace(/[^0-9.]/g, ""),
+    architecture: cleanText(h.architecture, 16).toLowerCase(),
+    bitness: cleanText(h.bitness, 8),
+    brands: cleanText(h.brands, 120),
+    screen: /^\d{2,5}x\d{2,5}$/.test(screen) ? screen : "",
+    tz: cleanText(h.tz, 40),
+    lang: cleanText(h.lang, 12),
+    touch: Math.min(10, Math.max(0, num(h.touch))),
+  };
+}
+
+function hintFamily(platform) {
+  const p = String(platform || "").toLowerCase();
+  if (!p) return "";
+  if (p === "android") return "android";
+  if (p === "ios") return "ios";
+  if (p === "macos" || p === "mac os x") return "macos";
+  if (p === "windows") return "windows";
+  if (p.indexOf("chrome") === 0) return "chromeos";
+  if (p === "linux") return "linux";
+  return "";
+}
+
+// iPadOS asks for the desktop site by calling itself a Mac, so the only honest
+// signal is a Mac user agent on a screen that reports more than one touch point.
+function uaFamily(ua, touch) {
+  const s = String(ua || "").toLowerCase();
+  if (!s) return "other";
+  if (s.indexOf("android") >= 0) return "android";
+  if (/iphone|ipod/.test(s)) return "ios";
+  if (/ipad/.test(s)) return "ipados";
+  if (/macintosh|mac os x/.test(s)) return touch > 1 ? "ipados" : "macos";
+  if (/windows nt/.test(s)) return "windows";
+  if (/cros/.test(s)) return "chromeos";
+  if (/linux|x11/.test(s)) return "linux";
+  return "other";
+}
+
+function uaVersion(ua, family) {
+  const s = String(ua || "");
+  let m;
+  if (family === "android") {
+    m = s.match(/android\s+(\d+(?:\.\d+)?)/i);
+    return m ? m[1] : "";
+  }
+  if (family === "ios" || family === "ipados") {
+    m = s.match(/(?:OS|CPU OS)\s+(\d+)[._](\d+)/i);
+    if (m) return m[1] + "." + m[2];
+    // An iPad asking for the desktop site carries no iOS version, but Safari's
+    // own version moves with it (Version/17.2 on iOS 17.2).
+    m = s.match(/Version\/(\d+)[._](\d+)/i);
+    return m ? m[1] + "." + m[2] : "";
+  }
+  if (family === "macos") {
+    // Chrome and Safari freeze this at 10_15_7, so it is only useful when a
+    // hint gives the real version.
+    m = s.match(/mac os x\s+(\d+)[._](\d+)/i);
+    return m ? m[1] + "." + m[2] : "";
+  }
+  if (family === "windows") {
+    m = s.match(/windows nt\s+(\d+\.\d+)/i);
+    return m ? m[1] : "";
+  }
+  return "";
+}
+
+function uaBrowser(ua) {
+  const s = String(ua || "");
+  const pick = (re, name) => {
+    const m = s.match(re);
+    return m ? { name: name, version: String(m[1] || "").split(".")[0] } : null;
+  };
+  return (
+    pick(/Edg(?:A|iOS)?\/([\d.]+)/i, "Edge") ||
+    pick(/OPR\/([\d.]+)/i, "Opera") ||
+    pick(/SamsungBrowser\/([\d.]+)/i, "Samsung Internet") ||
+    pick(/FxiOS\/([\d.]+)/i, "Firefox") ||
+    pick(/Firefox\/([\d.]+)/i, "Firefox") ||
+    pick(/CriOS\/([\d.]+)/i, "Chrome") ||
+    pick(/Chrome\/([\d.]+)/i, "Chrome") ||
+    pick(/Version\/([\d.]+)[^)]*Safari/i, "Safari") ||
+    { name: "", version: "" }
+  );
+}
+
+// "(Linux; Android 10; SM-A105F Build/QP1A...)" -> "SM-A105F"
+function androidModelFromUA(ua) {
+  const m = String(ua || "").match(/android\s+[\d.]+[^;)]*;\s*([^;)]+)/i);
+  if (!m) return "";
+  const v = m[1].replace(/\s+build\/.*$/i, "").trim();
+  if (/^(wv|mobile|tablet|en-us|en|ar|xx|k)$/i.test(v)) return "";
+  if (/^[a-z]{2}([-_][a-z]{2})?$/i.test(v)) return "";
+  return cleanModel(v);
+}
+
+function brandOf(model) {
+  const v = String(model || "");
+  for (let i = 0; i < DEVICE_BRANDS.length; i++) {
+    if (DEVICE_BRANDS[i][0].test(v)) return DEVICE_BRANDS[i][1];
+  }
+  return "";
+}
+
+function samsungName(model) {
+  const code = String(model || "").toUpperCase();
+  if (code.indexOf("SM-") !== 0) return "";
+  return SAMSUNG_MODELS[code.slice(0, 7)] || "";
+}
+
+function androidLabel(model) {
+  const raw = String(model || "").trim();
+  if (!raw) return { label: "", brand: "" };
+  const brand = brandOf(raw);
+  const nice = samsungName(raw);
+  if (nice) return { label: (brand || "SAMSUNG") + " " + nice, brand: brand || "SAMSUNG" };
+  if (brand && raw.toLowerCase().indexOf(brand.toLowerCase()) < 0) {
+    return { label: brand + " " + raw, brand: brand };
+  }
+  return { label: raw, brand: brand };
+}
+
+function shortVersion(v) {
+  const s = String(v || "");
+  if (!s) return "";
+  const parts = s.split(".");
+  return parts.length > 1 ? parts[0] + "." + parts[1] : parts[0];
+}
+
+// Android versions are whole numbers ("13.0.0" from the hints is Android 13).
+function androidVersion(v) {
+  const s = String(v || "");
+  if (!s) return "";
+  const parts = s.split(".");
+  if (parts.length < 2 || Number(parts[1]) === 0) return parts[0];
+  return parts[0] + "." + parts[1];
+}
+
+// Windows 11 is the same "Windows NT 10.0" in the user agent; the hint's
+// platformVersion is what tells them apart (13 and up is 11).
+function windowsVersion(ver, ua) {
+  const major = parseInt(String(ver || ""), 10);
+  if (major >= 13) return "11";
+  if (/windows nt\s+10\.0/i.test(String(ua || ""))) return "10";
+  return shortVersion(ver);
+}
+
+function describeDevice(ua, rawHints) {
+  const h = cleanHints(rawHints);
+  const uaFam = uaFamily(ua, h.touch);
+  const hFam = hintFamily(h.platform);
+  // No user agent at all (a call made outside a browser): the client's own
+  // platform is the only thing left to go on.
+  const family = uaFam === "other" && hFam ? hFam : uaFam;
+  // A hint counts only while it agrees with the user agent, or when the user
+  // agent says nothing at all.
+  const hintsOk = !hFam || hFam === family || uaFam === "other";
+  const browser = uaBrowser(ua);
+  const model = (hintsOk && h.model) || androidModelFromUA(ua) || "";
+  const ver = hintsOk && h.platformVersion ? h.platformVersion : uaVersion(ua, family);
+
+  let label = "جهاز غير معروف";
+  let brand = "";
+  let platform = "";
+  let versionText = "";
+  let source = "approx";
+  let device = "desktop";
+
+  if (family === "android") {
+    const a = androidLabel(model);
+    brand = a.brand;
+    label = a.label || "Android";
+    platform = "Android";
+    versionText = androidVersion(ver);
+    device = "android";
+    source = hintsOk && h.model ? "client" : model ? "ua" : "approx";
+  } else if (family === "ios") {
+    label = "iPhone";
+    platform = "iOS";
+    versionText = shortVersion(ver);
+    device = "iphone";
+    source = "ua";
+  } else if (family === "ipados") {
+    label = "iPad";
+    platform = "iPadOS";
+    versionText = shortVersion(ver);
+    device = "ipad";
+    source = "ua";
+  } else if (family === "macos") {
+    label = "Mac";
+    platform = "macOS";
+    versionText = shortVersion(ver);
+    device = "desktop";
+    source = hintsOk && h.platformVersion ? "client" : "ua";
+  } else if (family === "windows") {
+    label = "Windows PC";
+    platform = "Windows";
+    versionText = windowsVersion(ver, ua);
+    device = "desktop";
+    source = hintsOk && h.platformVersion ? "client" : "ua";
+  } else if (family === "chromeos") {
+    label = "Chromebook";
+    platform = "ChromeOS";
+    device = "desktop";
+    source = "ua";
+  } else if (family === "linux") {
+    label = "Linux PC";
+    platform = "Linux";
+    device = "desktop";
+    source = "ua";
+  }
+
+  // Apple Silicon is worth saying: Chrome reports architecture "arm" on it and
+  // "x86" on an Intel Mac.
+  let arch = "";
+  if (hintsOk && family === "macos") {
+    if (h.architecture === "arm") arch = "Apple Silicon";
+    else if (h.architecture === "x86") arch = "Intel";
+  }
+
+  return {
+    device: device,
+    browser: browser.name,
+    browserVersion: browser.version,
+    os: platform,
+    label: label,
+    brand: brand,
+    model: model,
+    platform: platform,
+    platformVersion: versionText,
+    arch: arch,
+    screen: h.screen,
+    source: source,
+    // Anything not read straight from the client's own hints is approximate:
+    // the browser never names an iPhone model, and a bare user agent is a guess.
+    approx: source !== "client" || family === "ios" || family === "ipados",
+  };
+}
+// ==== device-label:end ====
 
 async function geo(ip: string): Promise<Record<string, string | null>> {
   const empty = { city: null, region: null, country: null, country_code: null, isp: null };
@@ -258,13 +624,13 @@ async function dropPending(email: string) {
 
 // The device row is what lets a session read orders at all, so it is written
 // here, from the server's view of the request (the browser cannot know its IP).
-async function recordDevice(req: Request, email: string, session: Record<string, any>) {
+async function recordDevice(req: Request, email: string, session: Record<string, any>, hints: unknown) {
   const claims = jwtPayload(String(session.access_token ?? ""));
   const sessionId = (claims.session_id as string) ?? "";
   if (!sessionId) return false;
   const ip = clientIp(req);
   const ua = req.headers.get("user-agent") ?? "";
-  const agent = parseAgent(ua);
+  const agent = describeDevice(ua, hints);
   const where = await geo(ip);
 
   const res = await svc(`/rest/v1/admin_devices?on_conflict=session_id`, {
@@ -279,6 +645,16 @@ async function recordDevice(req: Request, email: string, session: Record<string,
       browser: agent.browser,
       os: agent.os,
       user_agent: ua.slice(0, 400),
+      label: agent.label,
+      label_source: agent.source,
+      label_approx: agent.approx,
+      brand: agent.brand || null,
+      model: agent.model || null,
+      platform: agent.platform || null,
+      platform_version: agent.platformVersion || null,
+      browser_version: agent.browserVersion || null,
+      arch: agent.arch || null,
+      screen: agent.screen || null,
       city: where.city,
       region: where.region,
       country: where.country,
@@ -387,7 +763,7 @@ async function start(req: Request, email: string, password: string) {
   return json({ ok: true, step: "code", masked: maskEmail(email) }, 200, req);
 }
 
-async function verify(req: Request, email: string, code: string) {
+async function verify(req: Request, email: string, code: string, hints: unknown) {
   const ipKey = `ip:${clientIp(req)}`;
   const emailLock = await lockState(`email:${email}`);
   if (emailLock.seconds > 0) return json(lockedBody(emailLock.seconds, emailLock.level), 423, req);
@@ -455,7 +831,7 @@ async function verify(req: Request, email: string, code: string) {
   await clearFail(`email:${email}`);
   await clearFail(ipKey);
   await dropPending(email);
-  const recorded = await recordDevice(req, email, session);
+  const recorded = await recordDevice(req, email, session, hints);
 
   return json(
     {
@@ -476,7 +852,7 @@ async function verify(req: Request, email: string, code: string) {
 
 // The mail carried a sign-in link instead of a code: the page arrives holding a
 // session. Open access only if the password step happened minutes ago.
-async function attach(req: Request) {
+async function attach(req: Request, hints: unknown) {
   const header = req.headers.get("authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ ok: false, error: "auth" }, 401, req);
@@ -502,7 +878,7 @@ async function attach(req: Request) {
     );
   }
 
-  const recorded = await recordDevice(req, email, { access_token: match[1], user });
+  const recorded = await recordDevice(req, email, { access_token: match[1], user }, hints);
   await dropPending(email);
   await clearFail(`email:${email}`);
   await clearFail(`ip:${clientIp(req)}`);
@@ -629,11 +1005,14 @@ Deno.serve(async (req) => {
   const email = String(body?.email ?? "").trim().toLowerCase();
   const password = String(body?.password ?? "");
   const code = String(body?.code ?? "");
+  // The page sends what the browser gave up about the machine; nothing else is
+  // trusted to describe the device.
+  const hints = body?.device ?? null;
 
   try {
     if (action === "start") return await start(req, email, password);
-    if (action === "verify") return await verify(req, email, code);
-    if (action === "attach") return await attach(req);
+    if (action === "verify") return await verify(req, email, code, hints);
+    if (action === "attach") return await attach(req, hints);
     if (action === "revoke") return await revoke(req, String(body?.session_id ?? ""));
     if (action === "delete_device") return await deleteDevice(req, String(body?.session_id ?? ""));
     return json({ ok: false, error: "action" }, 400, req);

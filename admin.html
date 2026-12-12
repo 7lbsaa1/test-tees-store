@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-xmmpavXUe3ZCD6kJ5sgW98aU3giCAzSzvZugtiAaXYs=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-ZVJ/48+HiEOPjjbqpYjXhZ+B2GZ0GVCsUGPxBGSEZho=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Lm9szNHepan9p57tSVj4Yl9O0ALg+oKmNCR6xrTNpNY=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-ZVJ/48+HiEOPjjbqpYjXhZ+B2GZ0GVCsUGPxBGSEZho=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -378,6 +378,47 @@
         }
       }
 
+      // What the browser will give up about the machine. Chrome on Android
+      // answers the model code in getHighEntropyValues; iOS and macOS give
+      // little or nothing, and the server says so instead of guessing.
+      async function deviceHints() {
+        const hints = {
+          mobile: !!(navigator.userAgentData && navigator.userAgentData.mobile),
+          touch: navigator.maxTouchPoints || 0,
+          screen: window.screen ? screen.width + "x" + screen.height : "",
+          lang: navigator.language || "",
+          tz: "",
+        };
+        try {
+          hints.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        } catch (err) { /* older browser */ }
+        const uad = navigator.userAgentData;
+        if (uad) {
+          hints.platform = uad.platform || "";
+          const brands = (uad.brands || []).map((b) => b.brand + " " + b.version).join(", ");
+          if (brands) hints.brands = brands;
+          if (typeof uad.getHighEntropyValues === "function") {
+            try {
+              const hi = await uad.getHighEntropyValues([
+                "model",
+                "platform",
+                "platformVersion",
+                "architecture",
+                "bitness",
+              ]);
+              if (hi) {
+                hints.model = hi.model || "";
+                hints.platform = hi.platform || hints.platform;
+                hints.platformVersion = hi.platformVersion || "";
+                hints.architecture = hi.architecture || "";
+                hints.bitness = hi.bitness || "";
+              }
+            } catch (err) { /* refused: the user agent still applies */ }
+          }
+        }
+        return hints;
+      }
+
       async function signInStart() {
         gateMsg("");
         const email = ($("email").value || "").trim().toLowerCase();
@@ -389,7 +430,8 @@
         const btn = $("signIn");
         btn.disabled = true;
         btn.textContent = "بنشوف…";
-        const r = await authCall({ action: "start", email, password });
+        const device = await deviceHints();
+        const r = await authCall({ action: "start", email, password, device });
         btn.disabled = false;
         btn.textContent = "تسجيل الدخول";
 
@@ -417,7 +459,8 @@
         const btn = $("verifyCode");
         btn.disabled = true;
         btn.textContent = "بنتأكد…";
-        const r = await authCall({ action: "verify", email: pendingEmail, code });
+        const device = await deviceHints();
+        const r = await authCall({ action: "verify", email: pendingEmail, code, device });
         btn.disabled = false;
         btn.textContent = "تأكيد الكود";
         if (!r.body.ok) {
@@ -476,7 +519,8 @@
         const { data } = await supabase.auth.getSession();
         const token = data && data.session && data.session.access_token;
         if (!token) return false;
-        const r = await authCall({ action: "attach" }, token);
+        const device = await deviceHints();
+        const r = await authCall({ action: "attach", device }, token);
         if (r.body.ok) return true;
         await signOut(r.body.message || "اللينك ده مش صالح.");
         return false;
@@ -1269,16 +1313,38 @@
         });
       }
 
+      // A row written before the friendly label existed has no label: fall back
+      // to what the user agent said then, exactly as the list used to read.
+      function deviceName(d) {
+        if (d.label) return d.label + (d.label_approx ? " (تقريبي)" : "");
+        return [DEVICE_LABEL[d.device] || d.device || "جهاز", d.browser, d.os].filter(Boolean).join(" · ");
+      }
+
+      // The rest of what the machine told us: browser, system, model code, chip,
+      // screen. The model code stays visible even when the label already names
+      // the phone, so a wrong name can be checked against the real code.
+      function deviceDetails(d) {
+        const bits = [];
+        if (d.browser) bits.push(d.browser + (d.browser_version ? " " + d.browser_version : ""));
+        if (d.platform) bits.push(d.platform + (d.platform_version ? " " + d.platform_version : ""));
+        if (d.model) bits.push(d.model);
+        if (d.arch) bits.push(d.arch);
+        if (d.screen) bits.push(d.screen.replace("x", "×"));
+        return bits.join(" · ");
+      }
+
       function deviceHtml(d, mine) {
         const isMine = d.session_id === mine;
         const off = !!d.revoked_at;
         const where = [d.city, d.country].filter(Boolean).join(", ") || "مكان غير معروف";
-        const agent = [DEVICE_LABEL[d.device] || d.device || "جهاز", d.browser, d.os].filter(Boolean).join(" · ");
+        const name = deviceName(d);
+        const details = deviceDetails(d);
         const tag = off ? "مقفول" : isMine ? "الجهاز الحالي" : "مفتوح";
         return (
           '<article class="dev' + (isMine && !off ? " now" : "") + '">' +
-          '<div class="dev-head"><span class="dev-title">' + esc(agent) + "</span>" +
+          '<div class="dev-head"><span class="dev-title">' + esc(name) + "</span>" +
           '<span class="dev-tag' + (off ? " off" : "") + '">' + tag + "</span></div>" +
+          (details ? '<div class="dev-row"><b>الجهاز:</b> <span dir="ltr">' + esc(details) + "</span></div>" : "") +
           '<div class="dev-row"><b>الدخول:</b> ' + esc(when(d.created_at)) + "</div>" +
           '<div class="dev-row"><b>الـIP:</b> <span dir="ltr">' + esc(d.ip || "—") + "</span></div>" +
           '<div class="dev-row"><b>المكان:</b> ' + esc(where) + (d.isp ? " · " + esc(d.isp) : "") + "</div>" +

@@ -89,6 +89,29 @@ deployed with `verify_jwt` **off** because it runs before there is a session.
   every old phone for ever. Same `aal2` gate; an open row must be closed first,
   and the device you are using cannot be deleted.
 
+### Device names
+
+The devices view has to say which machine is which, so the login page sends what
+the browser will give up about it (`navigator.userAgentData.getHighEntropyValues`
+for model, platform and platformVersion; the user agent as the fallback) and
+`admin-login` turns that into a name: `SAMSUNG Galaxy A10`, `Google Pixel 7`,
+`iPhone · iOS 17.2`, `Mac · macOS 14.2 · Apple Silicon`, `Windows PC · 11`.
+
+- The label is built on the server from what the client sent; the server does
+  not invent it. A hint the user agent contradicts is dropped, and a name built
+  from the user agent alone is stored with `label_approx` and shown as
+  `(تقريبي)`. The raw model code is kept beside the name (`SM-A105F`), so a
+  wrong name can be checked against the real code.
+- Samsung codes map to their marketing names in `index.ts`
+  (`SM-A105F` → Galaxy A10); an unmapped code shows as `SAMSUNG SM-A065F`.
+- Rows recorded before this change keep a null label and the page falls back to
+  the old wording; nothing already stored is rewritten.
+- `node scripts/device-label-test.mjs` runs the label rules over sample user
+  agents and `userAgentData` payloads (Samsung Android, iPhone, iPad, Mac,
+  Windows, and a client that lies about its platform). The rules live in the
+  edge function, so the script slices that block out rather than keeping a
+  second copy.
+
 Five wrong passwords lock the account for 15 minutes; the next five lock it for
 an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`
 
