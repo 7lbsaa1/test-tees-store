@@ -86,3 +86,17 @@ Five wrong passwords lock the account for 15 minutes; the next five lock it for
 an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`
 
 A second admin is one row: `insert into public.admins (email) values ('someone@example.com');`
+
+## Email (the second login step)
+
+The project sends through **Gmail SMTP** as `3moryashraf90@gmail.com`
+(`smtp.gmail.com:465`, an app password from that Google account). That is what
+makes the second step a real 6-digit code: the free tier's built-in mailer
+cannot have its template edited, and caps at two emails an hour.
+
+Template: Auth → Emails → Magic Link, subject `كود الدخول — OVERPRINT`, body
+carries `{{ .Token }}`, code length 6, expiry 15 minutes.
+
+If the Google account's app password is ever revoked, mail stops and the page
+says "مش قادرين نبعت الكود دلوقتي". Fix: create a new app password and update
+`smtp_pass` in the project's auth settings.
