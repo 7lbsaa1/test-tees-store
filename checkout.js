@@ -1,16 +1,14 @@
-/* OVERPRINT — checkout حقيقي: الأوردر بيتحفظ في Supabase،
+/* OVERPRINT — checkout حقيقي: الأوردر بيتحفظ في Supabase عن طريق دالة السيرفر،
    وصاحب المتجر بيوصله إشعار على تليجرام من السيرفر (مش من المتصفح). */
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 const SUPABASE_URL = "https://fnhlnxhmqufjwpqdeknv.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZuaGxueGhtcXVmandwcWRla252Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5ODAxNDIsImV4cCI6MjExMjU1NjE0Mn0.GA7FvP1GX97sJ3dDrizu63Qt5VbQHE_mn7BFBpjhgmw";
-const PHOTO_BUCKET = "id-photos";
 
-// The anon key is public by design: the database only lets it add a new order.
-// It cannot read, change or delete anything.
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+// The anon key is public by design, and on its own it can no longer write an
+// order: the table and the photo bucket stopped taking it. The page asks
+// place-order for a ticket while the form is being filled in, and sends the
+// order with it. None of that is visible to the buyer.
+const ORDER_ENDPOINT = SUPABASE_URL + "/functions/v1/place-order";
 
 (() => {
   const CART_KEY = "overprint-cart-v1";
@@ -114,6 +112,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   .opck-recap{margin:.9rem 0 0;padding:.7rem .85rem;border:1px dashed hsl(var(--border));border-radius:.85rem;
     text-align:start;font-size:.78rem;color:hsl(var(--muted-foreground));line-height:1.8}
   .opck-recap b{color:hsl(var(--foreground))}
+  .opck-hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
   `;
 
   function injectStyle() {
@@ -129,6 +128,52 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   }
 
   let open = false;
+
+  // ---- the ticket behind the order ----
+  // Asked for while the buyer types, so sending the form is still one request.
+  let ticket = null;
+  let ticketBusy = null;
+
+  async function callPlaceOrder(payload) {
+    const res = await fetch(ORDER_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        apikey: SUPABASE_ANON_KEY,
+        authorization: "Bearer " + SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+    let body = {};
+    try {
+      body = (await res.json()) || {};
+    } catch {
+      body = {};
+    }
+    body.httpStatus = res.status;
+    return body;
+  }
+
+  function freshTicket() {
+    if (ticketBusy) return ticketBusy;
+    ticketBusy = callPlaceOrder({ action: "ticket" })
+      .then((body) => {
+        if (!body.ok || !body.ticket) {
+          const e = new Error("ticket");
+          e.userMessage = body.message || "";
+          throw e;
+        }
+        ticket = {
+          token: body.ticket,
+          expiresAt: Date.now() + (Number(body.expires_in) || 600) * 1000,
+        };
+        return ticket;
+      })
+      .finally(() => {
+        ticketBusy = null;
+      });
+    return ticketBusy;
+  }
 
   function close(overlay) {
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
@@ -178,6 +223,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       '<textarea id="opck-address" name="address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea></div>' +
       '<div class="opck-field"><label for="opck-notes">ملاحظات (اختياري)</label>' +
       '<input id="opck-notes" name="notes" type="text" placeholder="أي حاجة تحب تقولها"></div>' +
+      '<div class="opck-hp" aria-hidden="true"><label for="opck-site">الموقع</label>' +
+      '<input id="opck-site" name="site" type="text" tabindex="-1" autocomplete="off"></div>' +
       '<div class="opck-field"><label for="opck-id">صورة البطاقة (مطلوبة)</label>' +
       '<input id="opck-id" name="idphoto" type="file" accept="image/*" capture="environment">' +
       '<p class="opck-hint">بتتصغّر على موبايلك قبل الإرسال، وبتوصل لصاحب المتجر على تليجرام. مفيش حد غير صاحب المتجر بيشوفها.</p>' +
@@ -253,7 +300,14 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       submitBtn.textContent = "بيتبعت…";
 
       try {
-        const orderRef = await sendOrder({ ...data, phone, lines, subtotal, photo: idPhoto });
+        const orderRef = await sendOrder({
+          ...data,
+          phone,
+          lines,
+          subtotal,
+          photo: idPhoto,
+          hp: form.site ? form.site.value : "",
+        });
         showDone(overlay, orderRef, data, lines, subtotal);
         try {
           window.localStorage.removeItem(CART_KEY);
@@ -262,10 +316,15 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         submitBtn.disabled = false;
         submitBtn.textContent = original;
         errBox.textContent =
+          (e && e.userMessage) ||
           "مش عارفين نبعت الطلب دلوقتي. اتأكد من النت وجرّب تاني.";
         console.error("[checkout] order failed", e);
       }
     });
+
+    // The ticket is fetched while the buyer types, so the form is still one
+    // request. If it fails here the submit asks again.
+    freshTicket().catch(() => {});
 
     const first = overlay.querySelector("#opck-name");
     if (first) setTimeout(() => first.focus(), 60);
@@ -280,82 +339,44 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     return p;
   }
 
-  function newRef() {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    const bytes = new Uint8Array(6);
-    const c = window.crypto || window.msCrypto;
-    if (c && c.getRandomValues) c.getRandomValues(bytes);
-    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-    let ref = "";
-    for (let i = 0; i < 6; i++) ref += chars[bytes[i] % chars.length];
-    return ref;
-  }
-
-  function newId() {
-    const c = window.crypto || window.msCrypto;
-    if (c && c.randomUUID) return c.randomUUID();
-    const b = new Uint8Array(16);
-    c.getRandomValues(b);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    const h = Array.prototype.map.call(b, (x) => ("0" + x.toString(16)).slice(-2)).join("");
-    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" +
-      h.slice(16, 20) + "-" + h.slice(20);
-  }
-
-  function b64ToBlob(b64) {
-    const bin = window.atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Blob([bytes], { type: "image/jpeg" });
-  }
-
-  // The order goes straight into the orders table with the public key, and the
-  // shop's Telegram message is sent by the server the moment the row lands.
-  // The ID photo goes to a private bucket that nobody can read with this key.
-  // It stays there so the shop owner can open it from the admin page.
+  // The order goes to the place-order function with a ticket the page already
+  // holds. The function checks the counters, spends the ticket, uploads the ID
+  // photo to the private bucket and writes the row; the shop's Telegram message
+  // is sent by the database the moment that row lands.
   async function sendOrder(order) {
-    const id = newId();
-    const photoPath = order.photo ? id + ".jpg" : null;
-    if (order.photo) {
-      const up = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .upload(photoPath, b64ToBlob(order.photo.b64), {
-          contentType: "image/jpeg",
-          upsert: false,
-        });
-      if (up.error) throw new Error("photo " + up.error.message);
+    if (!ticket || ticket.expiresAt - Date.now() < 8000) {
+      await freshTicket();
     }
-    const row = {
-      id: id,
-      customer_name: order.name,
-      customer_phone: order.phone,
-      customer_city: order.city,
-      customer_address: order.address,
-      customer_notes: order.notes || "",
-      items: order.lines.map((l) => ({
-        id: l.id,
-        name: l.name,
-        size: l.size,
-        qty: l.qty,
-        price: l.price,
-      })),
+
+    const payload = {
+      action: "place",
+      ticket: ticket ? ticket.token : "",
+      hp: order.hp || "",
+      name: order.name,
+      phone: order.phone,
+      city: order.city,
+      address: order.address,
+      notes: order.notes || "",
+      items: order.lines.map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
       subtotal: order.subtotal,
       total: order.subtotal,
-      photo_path: photoPath,
+      photo: order.photo ? order.photo.b64 : "",
     };
-    let lastError = null;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const ref = newRef();
-      const { error } = await supabase.from("orders").insert({ ...row, ref: ref });
-      if (!error) return ref;
-      lastError = error;
-      // 23505 means the six-character code is taken; draw another one.
-      if (error.code !== "23505") break;
+
+    let body = await callPlaceOrder(payload);
+    // A ticket that died while the form was open is not the buyer's problem.
+    if (body.httpStatus === 403 && body.error === "ticket") {
+      await freshTicket();
+      payload.ticket = ticket ? ticket.token : "";
+      body = await callPlaceOrder(payload);
     }
-    throw new Error(
-      "order " + ((lastError && (lastError.message || lastError.code)) || "failed")
-    );
+    ticket = null;
+
+    if (body.ok && body.ref) return body.ref;
+    const e = new Error("order " + (body.error || body.httpStatus));
+    e.userMessage = body.message || "";
+    e.retryAfter = body.retry_after;
+    throw e;
   }
 
   // Compress the ID photo in the browser before it leaves the phone: long edge

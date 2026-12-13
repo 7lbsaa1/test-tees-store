@@ -9,10 +9,19 @@ the moment a row lands.
 
 ## How an order flows
 
-1. The buyer fills the checkout form. The page compresses the ID photo and uploads
-   it to the private `id-photos` bucket with the public (anon) key.
-2. The page inserts one row into `public.orders` with the same key.
-3. A trigger on insert calls the `notify-order` Edge Function through `pg_net`.
+1. The buyer fills the checkout form. While the form is open the page asks
+   `place-order` for a ticket (single use, tied to its IP, 15 minutes). The buyer
+   sees nothing: no puzzle, no extra field, no extra step.
+2. On submit the page compresses the ID photo (long edge 1600 px, JPEG 0.8,
+   roughly 250 to 400 KB) and sends the order, the photo and the ticket to
+   `place-order` in one request.
+3. The function counts the request against the caller's IP, spends the ticket,
+   checks the fields and the prices against its own catalog, uploads the photo
+   to the private `id-photos` bucket and inserts the row with the service role.
+   A request that skips the ticket, fills the hidden honeypot field, comes in a
+   burst, or carries a total that is not the catalog's total gets an Arabic
+   message and no row.
+4. A trigger on insert calls the `notify-order` Edge Function through `pg_net`.
 4. The function sends the order to the shop's Telegram chat — with the photo as a
    photo message — marks the row `telegram_status = 'sent'`, and leaves the photo
    in the bucket.
@@ -27,7 +36,7 @@ the moment a row lands.
 
 | Role | orders | id-photos bucket |
 | --- | --- | --- |
-| `anon` (the public page) | INSERT only. No select, update or delete — enforced by GRANT *and* row level security. | upload only, no read, no list |
+| `anon` (the public page) | nothing at all: no insert, no select, no update, no delete. Its only way to create an order is the `place-order` function. | no upload, no read, no list |
 | `authenticated` with the owner email | select, update, delete (row level security checks the JWT email) | no direct read either: the owner goes through the `admin-photo` function, which returns a signed link that dies after 5 minutes |
 | `service_role` (server only) | everything | everything |
 
@@ -54,6 +63,8 @@ else — no name, phone, address or items.
 - `migrations/0002_notify.sql` — Telegram trigger, retry, daily snapshot.
 - `migrations/0003_admin_security.sql` — admins list, lockout state, devices, the row policies they gate.
 - `migrations/0006_login_throttle.sql` — request rate per IP, IP-keyed lockout, the account ceiling, alert log.
+- `migrations/0007_order_guard.sql` — tickets, the order counters, and the revokes that stopped the page writing the table and the bucket.
+- `functions/place-order/index.ts` — the only door an order comes through: ticket, counters, honeypot, catalog prices, photo upload, insert.
 - `functions/notify-order/index.ts` — sends the order and the photo to Telegram.
 - `functions/admin-login/index.ts` — the dashboard's only door: two-step login, request rate per IP, IP-keyed lockout, the account ceiling and its alert.
 - `functions/admin-photo/index.ts` — signed photo links for the signed-in owner, and photo deletion when an order is deleted.
@@ -175,6 +186,40 @@ All the numbers live in one `LIMITS` block at the top of
 `delete from public.admin_lockouts where key like 'email:%' or key like 'ip:%';`
 
 A second admin is one row: `insert into public.admins (email) values ('someone@example.com');`
+
+## The order form's guard (migration `0007_order_guard.sql`)
+
+Before 0007 the page wrote `public.orders` and the `id-photos` bucket with the
+anon key that ships inside `checkout.js`. Anyone who read the page could repeat
+that request with `curl`: six scripted inserts in one second made six orders and
+six Telegram messages, and the bucket took anonymous uploads the same way. The
+page cannot do either any more.
+
+An order now needs three things, none of which a buyer notices:
+
+- **A ticket.** `place-order` with `action: "ticket"` answers a random token,
+  stores only its SHA-256 (`public.order_tickets`), and ties it to the caller's
+  IP for 15 minutes. It is spent by the order that uses it, in one atomic
+  update, so two requests cannot share one. The page asks for it when the form
+  opens and again only if that one expired.
+- **Room in the counters.** `public.order_rate_hit` counts tickets and orders
+  per IP in a minute, an hour and a day window, and orders per phone number in
+  an hour. Over the limit answers `429` with `Retry-After` and an Arabic
+  message; the counters are rows, not memory, because an edge function is not
+  one process.
+- **A real form.** A field a person cannot see (`opck-site`) must stay empty,
+  and the total must equal the catalog total in `place-order`, so a scripted
+  order for 1 ج.م is refused instead of stored.
+
+All the numbers live in one `LIMITS` block at the top of
+`functions/place-order/index.ts`. Resetting the counters:
+`delete from public.order_throttle;` — every window also expires by itself, and
+tickets older than a day are deleted by `private.prune_order_tickets()`.
+
+**Prices live in two files.** `checkout.js` shows them, `place-order` decides
+them. Changing a price means changing both; if they disagree the buyer is told
+السعر اتغير and asked to reload, rather than an order going in at a price the
+shop did not set.
 
 ## Email (the second login step)
 
