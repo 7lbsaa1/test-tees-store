@@ -52,9 +52,13 @@ else — no name, phone, address or items.
 
 - `migrations/0001_orders.sql` — table, constraints, triggers, RLS, tracking function, bucket.
 - `migrations/0002_notify.sql` — Telegram trigger, retry, daily snapshot.
+- `migrations/0003_admin_security.sql` — admins list, lockout state, devices, the row policies they gate.
+- `migrations/0006_login_throttle.sql` — request rate per IP, IP-keyed lockout, the account ceiling, alert log.
 - `functions/notify-order/index.ts` — sends the order and the photo to Telegram.
+- `functions/admin-login/index.ts` — the dashboard's only door: two-step login, request rate per IP, IP-keyed lockout, the account ceiling and its alert.
 - `functions/admin-photo/index.ts` — signed photo links for the signed-in owner, and photo deletion when an order is deleted.
 - `../scripts/backup-orders.sh` — `pg_dump` of the orders table.
+- `../scripts/csp-hashes.mjs` — rewrites the admin page's CSP hashes in `admin.html` and `vercel.json` (`--check` fails when they are stale).
 
 ## Secrets (Edge Function)
 
@@ -88,6 +92,8 @@ deployed with `verify_jwt` **off** because it runs before there is a session.
 - `delete_device` drops a row that is already closed, so the list does not keep
   every old phone for ever. Same `aal2` gate; an open row must be closed first,
   and the device you are using cannot be deleted.
+- `unlock` takes the signed token from the alert link and lifts the locks
+  described above. It is the one action that does not need a session.
 
 ### Device names
 
@@ -135,8 +141,38 @@ not be named can be explained from the device's own report rather than guessed
 at. Migration `0005_device_inapp.sql` adds them; rows recorded before it keep
 nulls and read as they did.
 
-Five wrong passwords lock the account for 15 minutes; the next five lock it for
-an hour. Unlocking early: `delete from public.admin_lockouts where key like 'email:%';`
+### Throttling and locks (migration `0006_login_throttle.sql`)
+
+A lock belongs to the caller, not to the owner. Before 0006 five wrong passwords
+from anywhere locked the account, so anyone who knew the email could shut the
+dashboard for the owner from a single machine.
+
+- **Requests per IP.** Every POST is counted per IP in a one-minute and a
+  one-hour window (`public.admin_rate_hit`). Over the limit answers `429` with a
+  `Retry-After` header and an Arabic message; the page counts the wait down on
+  the button. Twelve a minute and sixty an hour by default, which a person never
+  reaches: a sign-in is two requests.
+- **A wrong password locks the network that sent it.** Five wrong passwords from
+  one IP lock that IP for 15 minutes (`ip:<ip>` key), then an hour if it keeps
+  going. A correct password from another IP is unaffected.
+- **The account has a ceiling, not a tripwire.** Sixty wrong passwords for the
+  admin email inside the hour, from any mix of IPs (`email:<email>` key), lock
+  the account for 15 minutes. That is twelve already-locked IPs: only a
+  distributed attack reaches it, and the count resets with the hour so ordinary
+  typos never add up.
+- **Reaching the ceiling tells the owner.** `admin-login` sends a Telegram
+  message through the shop's bot with the IP that tripped it and a signed
+  unlock link, and records the attempt in `public.admin_alerts`
+  (`delivered`, `detail`). One alert per account per hour.
+- **The way back in does not depend on the lock.** The link carries an
+  HMAC-signed token (`email|expiry`, signed with the service key, valid 24
+  hours). Opening it on `/admin.html?unlock=…` calls the `unlock` action, which
+  clears the account lock and the lock on the network it was opened from. Every
+  lock also expires by itself.
+
+All the numbers live in one `LIMITS` block at the top of
+`functions/admin-login/index.ts`. Clearing a lock by hand:
+`delete from public.admin_lockouts where key like 'email:%' or key like 'ip:%';`
 
 A second admin is one row: `insert into public.admins (email) values ('someone@example.com');`
 

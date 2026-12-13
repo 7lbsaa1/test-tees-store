@@ -13,6 +13,13 @@
 //   revoke : signs one device out (called from the TOTP-gated devices view).
 //   delete_device : drops a signed-out device's row for good, so the list does
 //            not keep growing with old phones.
+//   unlock : opens the door with the signed link sent when the account ceiling
+//            was reached, so a lock never depends on itself to be lifted.
+//
+// Nothing that throttles a login is decided per account alone. Requests are
+// counted per IP (minute and hour), a wrong password locks the IP that sent
+// it, and the account key only locks at a ceiling a real distributed attack is
+// what reaches. Every number lives in LIMITS below.
 //
 // Every row is named from what the device itself reports (see the device-label
 // block below): the model code the browser gives up, the app whose browser
@@ -30,11 +37,30 @@ const ALLOWED_ORIGINS = [
   "https://test-tees-store.vercel.app",
 ];
 
-const PASSWORD_LIMIT = 5;      // wrong passwords before a lock
-const IP_LIMIT = 15;           // wrong passwords from one IP, across emails
+// ---- login limits: every number that throttles a login lives here ----
+const LIMITS = {
+  // Requests from one IP, all actions together. A person signing in sends two
+  // (password, code); a phone that retries sends three or four.
+  requestsPerMinute: 12,
+  requestsPerHour: 60,
+  // Wrong passwords from one IP before that IP is locked. Five is one honest
+  // run of typos; a guesser gets nowhere near the account with five.
+  wrongPasswordsPerIp: 5,
+  // Wrong passwords for the admin email from any IPs inside the hour. Sixty is
+  // twelve locked IPs: only a distributed attack reaches it, and a few typos a
+  // month never add up because the count resets with the window.
+  wrongPasswordsPerAccount: 60,
+  failWindowMinutes: 60,
+  // One alert per account per hour, however often the ceiling is hit.
+  alertRepeatMinutes: 60,
+  // How long the signed unlock link stays usable.
+  unlockHours: 24,
+};
+
 const OTP_TRIES = 5;           // wrong codes before the pending login dies
 const OTP_SENDS = 5;           // codes per 15 minutes
 const PENDING_MINUTES = 20;    // how long a started login may wait for its code
+const ADMIN_PAGE = "https://test-tees-store.vercel.app/admin.html";
 
 function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";
@@ -48,7 +74,7 @@ function corsHeaders(req: Request): Record<string, string> {
   };
 }
 
-const json = (body: unknown, status = 200, req: Request) =>
+const json = (body: unknown, status = 200, req: Request, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -58,6 +84,7 @@ const json = (body: unknown, status = 200, req: Request) =>
       // headers on its next call to this function.
       "accept-ch": "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version",
       ...corsHeaders(req),
+      ...extra,
     },
   });
 
@@ -658,22 +685,41 @@ const maskEmail = (email: string) => {
 
 // One answer for every failed first step: a wrong password, a wrong email and
 // an unknown account all read exactly the same, so nothing leaks by difference.
+const attempts = (n: number) =>
+  n === 1 ? "محاولة واحدة" : n === 2 ? "محاولتين" : n <= 10 ? `${n} محاولات` : `${n} محاولة`;
+
 const badCredentials = (remaining: number) =>
   "الإيميل أو الباسورد غلط." +
-  (remaining > 0 ? ` فاضل ${remaining} محاولات قبل القفل.` : "") +
-  " خد بالك: المحاولات الغلط المتكررة هتقفل الحساب مؤقتاً.";
+  (remaining > 0 ? ` فاضل ${attempts(remaining)} من الشبكة دي قبل القفل المؤقت.` : "") +
+  " المحاولات الغلط المتكررة من نفس الشبكة بتقفلها مؤقتاً.";
 
-const lockedBody = (seconds: number, level: number) => {
+// A lock names what it is holding, because the two locks behave differently:
+// one IP waiting is not the account being shut.
+const lockedBody = (seconds: number, level: number, kind: "ip" | "account") => {
   const mins = Math.max(1, Math.ceil(seconds / 60));
+  const repeat = level >= 2 ? " (المرة الجاية ساعة، بعد تكرار المحاولات)." : "";
   return {
     ok: false,
-    error: "locked",
+    error: kind === "ip" ? "ip_locked" : "locked",
     retry_after: seconds,
     lock_level: level,
-    message:
-      `الحساب مقفول مؤقتاً بعد ${PASSWORD_LIMIT} محاولات غلط. ` +
-      `جرّب تاني بعد ${mins} دقيقة` +
-      (level >= 2 ? " (القفل بقى ساعة بعد المحاولات المتكررة)." : "."),
+    message: kind === "ip"
+      ? `الشبكة اللي انت داخل منها مقفولة مؤقتاً بعد محاولات باسورد غلط كتير. ` +
+        `جرّب تاني بعد ${mins} دقيقة، أو من شبكة تانية.` + repeat
+      : `الحساب مقفول مؤقتاً بعد محاولات كتير من أماكن مختلفة. ` +
+        `بعتنا إشعار على تيليجرام فيه لينك بيفك القفل على طول، أو استنى ${mins} دقيقة.` + repeat,
+  };
+};
+
+const tooManyBody = (retryAfter: number) => {
+  const wait = retryAfter >= 60
+    ? `${Math.ceil(retryAfter / 60)} دقيقة`
+    : `${Math.max(1, retryAfter)} ثانية`;
+  return {
+    ok: false,
+    error: "rate_limited",
+    retry_after: retryAfter,
+    message: `طلبات كتير من الشبكة دي في وقت قصير. استنى ${wait} وجرب تاني.`,
   };
 };
 
@@ -698,12 +744,33 @@ async function failCount(key: string): Promise<number> {
   return Array.isArray(rows) && rows[0] ? Number(rows[0].fail_count) || 0 : 0;
 }
 
+// Counts one failure and answers the lock this key is now under, if any. The
+// count only grows inside the window, so typos spread over time never lock.
 async function fail(key: string, limit: number): Promise<{ locked: number; level: number }> {
-  const { ok, body } = await rpc("admin_fail", { p_key: key, p_limit: limit });
+  const { ok, body } = await rpc("admin_fail", {
+    p_key: key,
+    p_limit: limit,
+    p_window_seconds: LIMITS.failWindowMinutes * 60,
+  });
   const row = ok && Array.isArray(body) ? body[0] : null;
   if (!row) return { locked: 0, level: 0 };
   const state = await lockState(key);
   return { locked: state.seconds, level: state.level };
+}
+
+// One round trip for both windows. Called before anything else looks at the
+// request, so a burst never reaches the password check at all.
+async function rateLimit(ip: string): Promise<{ allowed: boolean; retry_after: number }> {
+  const { ok, body } = await rpc("admin_rate_hit", {
+    p_ip: ip,
+    p_per_minute: LIMITS.requestsPerMinute,
+    p_per_hour: LIMITS.requestsPerHour,
+  });
+  const row = ok && Array.isArray(body) ? body[0] : null;
+  // If the counter itself is unreachable the login still works: the lockout and
+  // the password check are the load-bearing parts, not this.
+  if (!row) return { allowed: true, retry_after: 0 };
+  return { allowed: row.allowed !== false, retry_after: Number(row.retry_after) || 0 };
 }
 
 async function clearFail(key: string) {
@@ -799,6 +866,121 @@ async function recordDevice(req: Request, email: string, session: Record<string,
   return res.ok;
 }
 
+// ---------- the way back in ----------
+// A lock must never be the only door. When the account ceiling is reached the
+// owner is told on Telegram, and the message carries a link that lifts the lock
+// without going through it.
+//
+// The link carries a random 192-bit token; only its SHA-256 is stored, it
+// expires in LIMITS.unlockHours and it works once. Nothing in the link can be
+// guessed, and nothing in it has to stay secret on the server side.
+
+const enc = new TextEncoder();
+
+const b64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function issueUnlockLink(email: string): Promise<string> {
+  const raw = new Uint8Array(24);
+  crypto.getRandomValues(raw);
+  const token = b64url(raw);
+  const expires = new Date(Date.now() + LIMITS.unlockHours * 3600 * 1000).toISOString();
+  const res = await svc(`/rest/v1/admin_unlock_links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ token_hash: await sha256Hex(token), email, expires_at: expires }),
+  });
+  if (!res.ok) throw new Error(`unlock link not stored: ${res.status}`);
+  return `${ADMIN_PAGE}?unlock=${encodeURIComponent(token)}`;
+}
+
+// Returns the email the link belongs to, and spends the link.
+async function spendUnlockLink(token: string): Promise<string | null> {
+  const clean = String(token || "").trim();
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(clean)) return null;
+  const hash = await sha256Hex(clean);
+  const res = await svc(
+    `/rest/v1/admin_unlock_links?token_hash=eq.${hash}&used_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=email`,
+  );
+  const rows = res.ok ? await res.json().catch(() => []) : [];
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row?.email) return null;
+  const spent = await svc(`/rest/v1/admin_unlock_links?token_hash=eq.${hash}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ used_at: new Date().toISOString() }),
+  });
+  if (!spent.ok) return null;
+  return String(row.email).toLowerCase();
+}
+
+// The owner hears about the ceiling on Telegram, through the same bot the shop
+// already uses for orders. admin_alerts keeps whether it actually went out, so
+// "was he told?" is a row and not a guess.
+async function alertAccountCeiling(req: Request, email: string) {
+  const ip = clientIp(req);
+  const once = await rpc("admin_throttle_hit", {
+    p_key: `alert:${email}`,
+    p_limit: 1,
+    p_window_seconds: LIMITS.alertRepeatMinutes * 60,
+  });
+  const row = once.ok && Array.isArray(once.body) ? once.body[0] : null;
+  if (row && row.allowed === false) return; // already told him this hour
+
+  const link = await issueUnlockLink(email).catch(() => "");
+  const text = [
+    "🔒 <b>قفل أمان على أدمن OVERPRINT</b>",
+    "",
+    `وصلنا ${LIMITS.wrongPasswordsPerAccount} باسورد غلط لإيميل الأدمن في آخر ساعة، من عناوين IP مختلفة. الحساب اتقفل مؤقتاً 15 دقيقة.`,
+    `آخر IP حاول: <code>${ip}</code>`,
+    "",
+    "لو ده مش انت: محدش دخل، ومفيش حاجة اتغيرت، والحساب هيتفك لوحده بعد 15 دقيقة.",
+    link
+      ? `لو مستعجل، افتح اللينك ده وهيفك القفل على طول (صالح ${LIMITS.unlockHours} ساعة وبيشتغل مرة واحدة):\n${link}`
+      : "لو مستعجل، استنى القفل يخلص لوحده.",
+  ].join("\n");
+
+  let delivered = false;
+  let detail = "";
+  const tg = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+  const chat = Deno.env.get("TELEGRAM_CHAT_ID") ?? "";
+  if (!tg || !chat) {
+    detail = "no telegram secret";
+  } else {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chat,
+          text,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      delivered = res.ok && body?.ok === true;
+      detail = delivered
+        ? "sent"
+        : `telegram ${res.status} ${String(body?.description ?? "").slice(0, 120)}`;
+    } catch (err) {
+      detail = `telegram error ${String((err as Error)?.message ?? err).slice(0, 120)}`;
+    }
+  }
+  await svc(`/rest/v1/admin_alerts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ email, ip, kind: "account_ceiling", delivered, detail }),
+  });
+}
+
 // ---------- actions ----------
 
 async function start(req: Request, email: string, password: string) {
@@ -807,18 +989,24 @@ async function start(req: Request, email: string, password: string) {
   }
 
   const ipKey = `ip:${clientIp(req)}`;
-  for (const key of [`email:${email}`, ipKey]) {
-    const state = await lockState(key);
-    if (state.seconds > 0) return json(lockedBody(state.seconds, state.level), 423, req);
+  const accountKey = `email:${email}`;
+  // Both locks are checked before the password is looked at, and each says
+  // which one it is: the account being shut is not the same as one network
+  // having to wait.
+  const accountLock = await lockState(accountKey);
+  if (accountLock.seconds > 0) {
+    return json(lockedBody(accountLock.seconds, accountLock.level, "account"), 423, req);
   }
+  const ipLock = await lockState(ipKey);
+  if (ipLock.seconds > 0) return json(lockedBody(ipLock.seconds, ipLock.level, "ip"), 423, req);
 
   if (!(await adminExists(email))) {
     // An account that is not an admin costs the same time and says the same
-    // thing as a wrong password.
+    // thing as a wrong password, and it only spends the caller's own budget.
     await new Promise((r) => setTimeout(r, 350));
-    const f = await fail(`email:${email}`, PASSWORD_LIMIT);
-    if (f.locked > 0) return json(lockedBody(f.locked, f.level), 423, req);
-    const left = Math.max(0, PASSWORD_LIMIT - (await failCount(`email:${email}`)));
+    const f = await fail(ipKey, LIMITS.wrongPasswordsPerIp);
+    if (f.locked > 0) return json(lockedBody(f.locked, f.level, "ip"), 423, req);
+    const left = Math.max(0, LIMITS.wrongPasswordsPerIp - (await failCount(ipKey)));
     return json({ ok: false, error: "bad_credentials", remaining: left, message: badCredentials(left) }, 401, req);
   }
 
@@ -829,10 +1017,17 @@ async function start(req: Request, email: string, password: string) {
   });
 
   if (!tokenRes.ok) {
-    const f = await fail(`email:${email}`, PASSWORD_LIMIT);
-    await fail(ipKey, IP_LIMIT);
-    if (f.locked > 0) return json(lockedBody(f.locked, f.level), 423, req);
-    const left = Math.max(0, PASSWORD_LIMIT - (await failCount(`email:${email}`)));
+    // A wrong password costs the caller's network and, far more slowly, the
+    // account. The account is checked first so the ceiling's message and alert
+    // are what he sees on the attempt that trips it.
+    const ipFail = await fail(ipKey, LIMITS.wrongPasswordsPerIp);
+    const acctFail = await fail(accountKey, LIMITS.wrongPasswordsPerAccount);
+    if (acctFail.locked > 0) {
+      await alertAccountCeiling(req, email);
+      return json(lockedBody(acctFail.locked, acctFail.level, "account"), 423, req);
+    }
+    if (ipFail.locked > 0) return json(lockedBody(ipFail.locked, ipFail.level, "ip"), 423, req);
+    const left = Math.max(0, LIMITS.wrongPasswordsPerIp - (await failCount(ipKey)));
     return json({ ok: false, error: "bad_credentials", remaining: left, message: badCredentials(left) }, 401, req);
   }
 
@@ -900,9 +1095,11 @@ async function start(req: Request, email: string, password: string) {
 async function verify(req: Request, email: string, code: string, hints: unknown) {
   const ipKey = `ip:${clientIp(req)}`;
   const emailLock = await lockState(`email:${email}`);
-  if (emailLock.seconds > 0) return json(lockedBody(emailLock.seconds, emailLock.level), 423, req);
+  if (emailLock.seconds > 0) {
+    return json(lockedBody(emailLock.seconds, emailLock.level, "account"), 423, req);
+  }
   const ipLock = await lockState(ipKey);
-  if (ipLock.seconds > 0) return json(lockedBody(ipLock.seconds, ipLock.level), 423, req);
+  if (ipLock.seconds > 0) return json(lockedBody(ipLock.seconds, ipLock.level, "ip"), 423, req);
 
   const clean = String(code || "").replace(/\s+/g, "");
   if (!/^\d{6,10}$/.test(clean)) {
@@ -932,8 +1129,8 @@ async function verify(req: Request, email: string, code: string, hints: unknown)
     const attempts = Number(row.otp_attempts ?? 0) + 1;
     if (attempts >= OTP_TRIES) {
       await dropPending(email);
-      const f = await fail(`email:${email}`, PASSWORD_LIMIT);
-      if (f.locked > 0) return json(lockedBody(f.locked, f.level), 423, req);
+      const f = await fail(ipKey, LIMITS.wrongPasswordsPerIp);
+      if (f.locked > 0) return json(lockedBody(f.locked, f.level, "ip"), 423, req);
       return json(
         { ok: false, error: "code_dead", message: "الكود غلط كتير. ابدأ من الأول: الإيميل والباسورد." },
         401,
@@ -1121,11 +1318,45 @@ async function deleteDevice(req: Request, sessionId: string) {
   return json({ ok: true, deleted: sessionId }, 200, req);
 }
 
+// Lifting a lock cannot depend on the lock. Holding the signed link the owner
+// was sent is the proof; it clears the account lock and the lock on the network
+// the link was opened from, which is the network he is sitting behind.
+async function unlock(req: Request, token: string) {
+  const email = await spendUnlockLink(token);
+  if (!email) {
+    return json(
+      {
+        ok: false,
+        error: "bad_token",
+        message: "اللينك مش صالح أو خلص وقته. جرّب تدخل عادي، أو استنى القفل يخلص لوحده.",
+      },
+      401,
+      req,
+    );
+  }
+  await clearFail(`email:${email}`);
+  await clearFail(`ip:${clientIp(req)}`);
+  return json(
+    { ok: true, unlocked: true, message: "تم فك القفل. اكتب الإيميل والباسورد دلوقتي." },
+    200,
+    req,
+  );
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return json({ ok: true }, 200, req);
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405, req);
   if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) {
     return json({ ok: false, error: "not configured" }, 500, req);
+  }
+
+  // Counted before anything else, so a flood is answered by the counter and
+  // never reaches the password check or the auth server behind it.
+  const rate = await rateLimit(clientIp(req));
+  if (!rate.allowed) {
+    return json(tooManyBody(rate.retry_after), 429, req, {
+      "retry-after": String(rate.retry_after),
+    });
   }
 
   let body: Record<string, unknown>;
@@ -1149,6 +1380,7 @@ Deno.serve(async (req) => {
     if (action === "attach") return await attach(req, hints);
     if (action === "revoke") return await revoke(req, String(body?.session_id ?? ""));
     if (action === "delete_device") return await deleteDevice(req, String(body?.session_id ?? ""));
+    if (action === "unlock") return await unlock(req, String(body?.token ?? ""));
     return json({ ok: false, error: "action" }, 400, req);
   } catch (err) {
     console.error("admin-login", action, err);

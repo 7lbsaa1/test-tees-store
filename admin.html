@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-c7qP8vJT7U1gAsiNgbEh+BtxvNOiHJzlTmi2TuBWP2w=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-jYCMpPkLAmcV1p0UUjIQZhLarwn89RXc1yOZAvj3Ccc=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-z5tx26a7ovVvebcKbAo8VytPbsRTo/sbdjk8mplT7MU=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-jYCMpPkLAmcV1p0UUjIQZhLarwn89RXc1yOZAvj3Ccc=' https://fonts.googleapis.com; style-src-attr 'unsafe-hashes' 'sha256-hrq2RBfJp/ftaQGrqGWaHaCc7EZVfRnOfmlmwqmvgXA=' 'sha256-LLFUKO4oSMdHt/9vPWAf0e4HzrWwCEcNFptFzf4sWEU=' 'sha256-v9V25BbtCdypPgrhVDSWvCc/ThCC6UYo+R2AI1Iqp7Q='; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://fnhlnxhmqufjwpqdeknv.supabase.co; connect-src 'self' https://fnhlnxhmqufjwpqdeknv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>لوحة الطلبات — OVERPRINT</title>
     <meta name="robots" content="noindex, nofollow" />
@@ -347,6 +347,9 @@
       const AUTH_FN = SUPABASE_URL + "/functions/v1/admin-login";
       const cameFromEmailLink = /access_token=/.test(location.hash || "");
       if (cameFromEmailLink) history.replaceState(null, "", location.pathname + location.search);
+      // The alert Telegram sends carries a signed link: it lifts the account
+      // lock without going through the login that is locked.
+      const unlockToken = new URLSearchParams(location.search).get("unlock") || "";
 
       let pendingEmail = "";
       let signedIn = false;
@@ -366,6 +369,24 @@
         $("stepCode").hidden = which !== 2;
         $("dot1").className = "step-dot" + (which >= 1 ? " on" : "");
         $("dot2").className = "step-dot" + (which >= 2 ? " on" : "");
+      }
+
+      // A 429 or a lock comes with retry_after: the button waits it out and
+      // counts down, so nobody sits tapping a door that will not open yet.
+      function cooldown(btn, seconds, label) {
+        let left = Math.max(1, Math.ceil(Number(seconds) || 0));
+        btn.disabled = true;
+        const tick = () => {
+          if (left <= 0) {
+            btn.disabled = false;
+            btn.textContent = label;
+            return;
+          }
+          btn.textContent = "استنى " + left + " ثانية";
+          left -= 1;
+          setTimeout(tick, 1000);
+        };
+        tick();
       }
 
       async function authCall(payload, token) {
@@ -453,6 +474,7 @@
           return;
         }
         gateMsg(r.body.message || "تسجيل الدخول فشل. جرب تاني.", "err");
+        if (r.body.retry_after) cooldown(btn, r.body.retry_after, "تسجيل الدخول");
       }
 
       async function verifyCode() {
@@ -471,6 +493,7 @@
         btn.textContent = "تأكيد الكود";
         if (!r.body.ok) {
           gateMsg(r.body.message || "الكود غلط.", "err");
+          if (r.body.retry_after) cooldown(btn, r.body.retry_after, "تأكيد الكود");
           return;
         }
         await supabase.auth.setSession({
@@ -1431,6 +1454,16 @@
 
       // ---------- boot ----------
       (async function boot() {
+        if (unlockToken) {
+          history.replaceState(null, "", location.pathname);
+          const r = await authCall({ action: "unlock", token: unlockToken });
+          showGate("");
+          gateMsg(
+            r.body.message || (r.body.ok ? "تم فك القفل." : "اللينك مش صالح أو خلص وقته."),
+            r.body.ok ? "ok" : "err",
+          );
+          return;
+        }
         const { data } = await supabase.auth.getSession();
         const session = data && data.session;
         if (!session) { showGate(""); return; }
