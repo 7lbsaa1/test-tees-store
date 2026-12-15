@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// The admin page's CSP allows its own inline style and script by exact SHA-256
-// hash, in two places that must agree: the meta tag inside admin.html (used on
-// GitHub Pages, which cannot set headers) and the header in vercel.json (used
-// on the Vercel mirror). Editing either block in admin.html without this script
-// leaves a page whose own code the browser refuses to run.
+// Each signed-in page allows its own inline module by exact SHA-256 hash, in two
+// places that must agree: the meta tag inside the page (used on GitHub Pages,
+// which cannot set headers) and the header in vercel.json (used on the Vercel
+// mirror). Editing a page's script without running this leaves a page whose own
+// code the browser refuses to run.
 //
-//   node scripts/csp-hashes.mjs          # rewrite both places
-//   node scripts/csp-hashes.mjs --check  # fail if they are out of date
+//   node scripts/csp-hashes.mjs          # rewrite every place
+//   node scripts/csp-hashes.mjs --check  # fail if any of them is out of date
 //
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -14,51 +14,71 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const page = join(root, "admin.html");
-const vercel = join(root, "vercel.json");
+const vercelPath = join(root, "vercel.json");
+const pages = ["admin.html", "panel.html"];
 const check = process.argv.includes("--check");
 
 const hashOf = (text) => "'sha256-" + createHash("sha256").update(text, "utf8").digest("base64") + "'";
+const HASH = /script-src 'self' 'sha256-[^']+'/;
 
-function block(html, open, close) {
+function scriptOf(html, page) {
+  const open = '<script type="module">';
   const from = html.indexOf(open);
-  if (from < 0) throw new Error(`no ${open} in admin.html`);
+  if (from < 0) throw new Error(`no ${open} in ${page}`);
   const start = from + open.length;
-  const to = html.indexOf(close, start);
-  if (to < 0) throw new Error(`no ${close} after ${open} in admin.html`);
+  const to = html.indexOf("</script>", start);
+  if (to < 0) throw new Error(`no </script> after ${open} in ${page}`);
   return html.slice(start, to);
 }
 
-const html = readFileSync(page, "utf8");
-const styleHash = hashOf(block(html, "<style>", "</style>"));
-const scriptHash = hashOf(block(html, '<script type="module">', "</script>"));
+function swap(text, hash, where) {
+  if (!HASH.test(text)) throw new Error(`${where}: no script-src hash to replace`);
+  return text.replace(HASH, `script-src 'self' ${hash}`);
+}
 
-const rewrite = (source, where) => {
-  let out = source;
-  const swap = (re, replacement) => {
-    if (!re.test(out)) throw new Error(`${where}: no ${re} to replace`);
-    out = out.replace(re, replacement);
-  };
-  swap(/script-src 'self' 'sha256-[^']+'/, `script-src 'self' ${scriptHash}`);
-  swap(/style-src 'self' 'sha256-[^']+'/, `style-src 'self' ${styleHash}`);
-  return out;
-};
+// Only the CSP of the entry named by `source` is touched: the first hash after
+// that entry's own "source" line belongs to it.
+function swapInVercel(text, source, hash) {
+  const marker = `"source": "${source}"`;
+  const at = text.indexOf(marker);
+  if (at < 0) throw new Error(`vercel.json: no header entry for ${source}`);
+  const head = text.slice(0, at);
+  const rest = text.slice(at);
+  if (!HASH.test(rest)) throw new Error(`vercel.json: no CSP hash in the ${source} entry`);
+  return head + rest.replace(HASH, `script-src 'self' ${hash}`);
+}
 
-const nextHtml = rewrite(html, "admin.html");
-const nextVercel = rewrite(readFileSync(vercel, "utf8"), "vercel.json");
+const stale = [];
+const hashes = {};
+
+for (const page of pages) {
+  const path = join(root, page);
+  const html = readFileSync(path, "utf8");
+  const hash = hashOf(scriptOf(html, page));
+  hashes[page] = hash;
+  const next = swap(html, hash, page);
+  if (next !== html) {
+    stale.push(`${page} meta tag`);
+    if (!check) writeFileSync(path, next);
+  }
+}
+
+let vercel = readFileSync(vercelPath, "utf8");
+let nextVercel = vercel;
+for (const page of pages) nextVercel = swapInVercel(nextVercel, "/" + page, hashes[page]);
+if (nextVercel !== vercel) {
+  stale.push("vercel.json headers");
+  if (!check) writeFileSync(vercelPath, nextVercel);
+}
 
 if (check) {
-  const stale = [];
-  if (nextHtml !== html) stale.push("admin.html meta tag");
-  if (nextVercel !== readFileSync(vercel, "utf8")) stale.push("vercel.json header");
   if (stale.length) {
     console.error("CSP hashes are out of date in: " + stale.join(", "));
     process.exit(1);
   }
-  console.log("CSP hashes match the page: " + scriptHash + " / " + styleHash);
+  console.log(
+    "CSP hashes match the pages: " + pages.map((p) => `${p} ${hashes[p]}`).join(" / ")
+  );
 } else {
-  if (nextHtml !== html) writeFileSync(page, nextHtml);
-  if (nextVercel !== readFileSync(vercel, "utf8")) writeFileSync(vercel, nextVercel);
-  console.log("script " + scriptHash);
-  console.log("style  " + styleHash);
+  for (const page of pages) console.log(`${page}: script ${hashes[page]}`);
 }

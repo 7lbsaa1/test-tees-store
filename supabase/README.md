@@ -69,7 +69,7 @@ else — no name, phone, address or items.
 - `functions/admin-login/index.ts` — the dashboard's only door: two-step login, request rate per IP, IP-keyed lockout, the account ceiling and its alert.
 - `functions/admin-photo/index.ts` — signed photo links for the signed-in owner, and photo deletion when an order is deleted.
 - `../scripts/backup-orders.sh` — `pg_dump` of the orders table.
-- `../scripts/csp-hashes.mjs` — rewrites the admin page's CSP hashes in `admin.html` and `vercel.json` (`--check` fails when they are stale).
+- `../scripts/csp-hashes.mjs` — rewrites the CSP hash of the inline script in `admin.html` (sign-in) and `panel.html` (dashboard), in the page's own meta tag and in `vercel.json` (`--check` fails when they are stale).
 
 ## Secrets (Edge Function)
 
@@ -88,8 +88,25 @@ Set in the Supabase dashboard under Edge Functions → Secrets, never in this re
 
 ## Admin login (two steps)
 
-`functions/admin-login/index.ts` is the only door to `/admin.html`. It is
+`functions/admin-login/index.ts` is the only door to the dashboard. It is
 deployed with `verify_jwt` **off** because it runs before there is a session.
+
+The pages are split so the door says nothing about the room:
+
+- `admin.html` is the sign-in page. It carries the two-step form, the lockout
+  and rate-limit messages and the device hints the server needs, and nothing
+  else: no order code, no photo code, no devices screen, no authenticator
+  code. Signing in (or arriving on the emailed link) hands this tab a session
+  and moves it to `panel.html`.
+- `panel.html` is the dashboard: orders, ID photos, PDF, devices behind the
+  authenticator gate. Its own script is loaded by its own page, and the panel
+  stays hidden until `session_live()` says the session is real; without one it
+  sends the tab back to `admin.html`.
+- Both pages are `noindex` and neither is linked from the storefront.
+
+Anyone can still fetch `panel.html` and read its source, as they could read
+the old `admin.html`: the split keeps the login page from advertising what is
+behind it, and the data itself stays behind RLS plus a live device row.
 
 - `start` takes email + password, counts wrong passwords itself (so the lockout
   cannot be skipped by calling the auth server directly), throws away the
